@@ -92,10 +92,12 @@ console.log('\n--- Test 3 : Ancrage factuel et élimination déterministe des fa
 
 // This dictionary defines technical skill aliases for bilingual matching.
 const SKILL_ALIASES = {
-  'api rest': ['rest api', 'rest apis', 'apis rest', 'rest'],
-  'rest api': ['api rest', 'apis rest', 'rest apis', 'rest'],
-  'rest apis': ['api rest', 'apis rest', 'rest api', 'rest'],
-  'apis rest': ['api rest', 'rest api', 'rest apis', 'rest'],
+  'api rest': ['rest api', 'rest apis', 'apis rest', 'restful api', 'restful apis'],
+  'rest api': ['api rest', 'apis rest', 'rest apis', 'restful api', 'restful apis'],
+  'rest apis': ['api rest', 'apis rest', 'rest api', 'restful api', 'restful apis'],
+  'apis rest': ['api rest', 'rest api', 'rest apis', 'restful api', 'restful apis'],
+  'restful api': ['api rest', 'rest api', 'rest apis', 'apis rest'],
+  'restful apis': ['api rest', 'rest api', 'rest apis', 'apis rest'],
   'react': ['reactjs', 'react.js'],
   'reactjs': ['react', 'react.js'],
   'react.js': ['react', 'reactjs'],
@@ -106,14 +108,32 @@ const SKILL_ALIASES = {
   'node.js': ['node', 'nodejs'],
   'postgres': ['postgresql'],
   'postgresql': ['postgres'],
-  'ci/cd': ['cicd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
-  'cicd': ['ci/cd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
-  'ci-cd': ['ci/cd', 'cicd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
-  'intégration continue': ['ci/cd', 'cicd', 'ci-cd', 'github actions', 'gitlab', 'docker'],
-  'integration continue': ['ci/cd', 'cicd', 'ci-cd', 'github actions', 'gitlab', 'docker'],
-  'notifications push': ['push notifications', 'firebase', 'fcm'],
-  'push notifications': ['notifications push', 'firebase', 'fcm'],
-  'firebase': ['notifications push', 'push notifications', 'fcm'],
+  'spring boot': ['springboot', 'spring-boot'],
+  'springboot': ['spring boot', 'spring-boot'],
+  'spring-boot': ['spring boot', 'springboot'],
+  'unit test': ['unit testing', 'tests unitaires', 'junit', 'jest', 'vitest', 'mocha'],
+  'unit testing': ['unit test', 'tests unitaires', 'junit', 'jest', 'vitest', 'mocha'],
+  'tests unitaires': ['unit test', 'unit testing', 'junit', 'jest', 'vitest', 'mocha'],
+  'junit': ['unit test', 'unit testing', 'tests unitaires'],
+  'jest': ['unit test', 'unit testing', 'tests unitaires'],
+  'ci/cd': ['ci cd', 'cicd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab ci', 'gitlab'],
+  'ci cd': ['ci/cd', 'cicd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab ci', 'gitlab'],
+  'cicd': ['ci/cd', 'ci cd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab ci', 'gitlab'],
+  'ci-cd': ['ci/cd', 'ci cd', 'cicd', 'intégration continue', 'integration continue', 'github actions', 'gitlab ci', 'gitlab'],
+  'intégration continue': ['ci/cd', 'ci cd', 'cicd', 'ci-cd', 'github actions', 'gitlab ci', 'gitlab'],
+  'integration continue': ['ci/cd', 'ci cd', 'cicd', 'ci-cd', 'github actions', 'gitlab ci', 'gitlab'],
+  'notifications push': ['push notifications', 'firebase cloud messaging', 'fcm'],
+  'push notifications': ['notifications push', 'firebase cloud messaging', 'fcm'],
+  'fcm': ['notifications push', 'push notifications', 'firebase cloud messaging'],
+  'firebase': ['firebase cloud messaging', 'fcm', 'google firebase'],
+  'kubernetes': ['k8s'],
+  'k8s': ['kubernetes'],
+  'javascript': ['js'],
+  'js': ['javascript'],
+  'typescript': ['ts'],
+  'ts': ['typescript'],
+  'python': ['py'],
+  'kotlin': ['kt'],
 };
 
 // This helper escapes special regular expression characters in skill strings.
@@ -187,17 +207,21 @@ function applyGroundingFilter(matchedSkills, missingSkills, cvText, offerText) {
   const confirmedMatched = [];
   const demotedToMissing = [];
 
-  // Matched skills must be confirmed against cv text or demoted to missing when found in offer.
+  // Enforce strict set intersection: a skill enters matched only when present in both cv and offer.
   for (const skill of matchedSkills) {
     const trimmed = skill.trim();
     if (!trimmed) {
       continue;
     }
-    if (hasSkillInText(trimmed, normalizedCv)) {
+    const inCv = hasSkillInText(trimmed, normalizedCv);
+    const inOffer = hasSkillInText(trimmed, normalizedOffer);
+
+    if (inCv && inOffer) {
       confirmedMatched.push(trimmed);
-    } else if (hasSkillInText(trimmed, normalizedOffer)) {
+    } else if (!inCv && inOffer) {
       demotedToMissing.push(trimmed);
     }
+    // Discard entirely when the skill exists in the cv but was never requested in the offer.
   }
 
   const candidateMissing = [];
@@ -208,13 +232,15 @@ function applyGroundingFilter(matchedSkills, missingSkills, cvText, offerText) {
     if (!trimmed) {
       continue;
     }
-    if (hasSkillInText(trimmed, normalizedCv)) {
-      if (hasSkillInText(trimmed, normalizedOffer)) {
-        confirmedMatched.push(trimmed);
-      }
-    } else if (hasSkillInText(trimmed, normalizedOffer)) {
+    const inCv = hasSkillInText(trimmed, normalizedCv);
+    const inOffer = hasSkillInText(trimmed, normalizedOffer);
+
+    if (inCv && inOffer) {
+      confirmedMatched.push(trimmed);
+    } else if (!inCv && inOffer) {
       candidateMissing.push(trimmed);
     }
+    // Discard when skill is absent from the offer entirely regardless of cv presence.
   }
 
   const dedupedMatched = Array.from(new Set(confirmedMatched));
@@ -423,6 +449,30 @@ assert.strictEqual(hasSkillInText('go', djangoCv), false);
 // Verify bilingual alias matching between rest api and api rest.
 assert.strictEqual(hasSkillInText('API REST', mockCvText.toLowerCase()), true);
 assert.strictEqual(hasSkillInText('CI/CD', mockCvText.toLowerCase()), true);
+
+// Verify that spring boot and springboot are treated as equivalent aliases.
+const springCv = 'Développeur Java avec expérience springboot et spring-boot.';
+assert.strictEqual(hasSkillInText('Spring Boot', springCv), true);
+
+// Verify that junit is recognized as an alias for unit test.
+const junitCv = 'Tests écrits avec JUnit et Mockito.';
+assert.strictEqual(hasSkillInText('unit test', junitCv), true);
+
+// Verify that ci cd (space-separated) is recognized as an alias for ci/cd.
+const cicdCv = 'Pipeline de ci cd automatisé sur GitLab.';
+assert.strictEqual(hasSkillInText('CI/CD', cicdCv), true);
+
+// Verify that cv-only skills are discarded when not present in the offer (strict cv ∩ offer enforcement).
+const cvOnlyOfferText = 'Nous recherchons un développeur React Native avec TypeScript.';
+const testResultCvOnly = applyGroundingFilter(
+  ['PyCharm', 'HTML', 'React Native'],
+  [],
+  mockCvText,
+  cvOnlyOfferText
+);
+assert.strictEqual(testResultCvOnly.matched.includes('PyCharm'), false, 'PyCharm should be discarded (not in offer).');
+assert.strictEqual(testResultCvOnly.matched.includes('HTML'), false, 'HTML should be discarded (not in offer).');
+assert.strictEqual(testResultCvOnly.matched.includes('React Native'), true, 'React Native satisfies cv ∩ offer.');
 
 // Verify mutual exclusivity between matched and missing skills.
 const testResult2 = applyGroundingFilter(

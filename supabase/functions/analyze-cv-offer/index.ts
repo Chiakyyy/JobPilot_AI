@@ -17,10 +17,12 @@ function escapeRegex(text: string): string {
 
 // This dictionary maps equivalent technical skill tokens and bilingual variants.
 const SKILL_ALIASES: Record<string, string[]> = {
-  'api rest': ['rest api', 'rest apis', 'apis rest', 'rest'],
-  'rest api': ['api rest', 'apis rest', 'rest apis', 'rest'],
-  'rest apis': ['api rest', 'apis rest', 'rest api', 'rest'],
-  'apis rest': ['api rest', 'rest api', 'rest apis', 'rest'],
+  'api rest': ['rest api', 'rest apis', 'apis rest', 'restful api', 'restful apis'],
+  'rest api': ['api rest', 'apis rest', 'rest apis', 'restful api', 'restful apis'],
+  'rest apis': ['api rest', 'apis rest', 'rest api', 'restful api', 'restful apis'],
+  'apis rest': ['api rest', 'rest api', 'rest apis', 'restful api', 'restful apis'],
+  'restful api': ['api rest', 'rest api', 'rest apis', 'apis rest'],
+  'restful apis': ['api rest', 'rest api', 'rest apis', 'apis rest'],
   'react': ['reactjs', 'react.js'],
   'reactjs': ['react', 'react.js'],
   'react.js': ['react', 'reactjs'],
@@ -31,14 +33,32 @@ const SKILL_ALIASES: Record<string, string[]> = {
   'node.js': ['node', 'nodejs'],
   'postgres': ['postgresql'],
   'postgresql': ['postgres'],
-  'ci/cd': ['cicd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
-  'cicd': ['ci/cd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
-  'ci-cd': ['ci/cd', 'cicd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
-  'intégration continue': ['ci/cd', 'cicd', 'ci-cd', 'github actions', 'gitlab', 'docker'],
-  'integration continue': ['ci/cd', 'cicd', 'ci-cd', 'github actions', 'gitlab', 'docker'],
-  'notifications push': ['push notifications', 'firebase', 'fcm'],
-  'push notifications': ['notifications push', 'firebase', 'fcm'],
-  'firebase': ['notifications push', 'push notifications', 'fcm'],
+  'spring boot': ['springboot', 'spring-boot'],
+  'springboot': ['spring boot', 'spring-boot'],
+  'spring-boot': ['spring boot', 'springboot'],
+  'unit test': ['unit testing', 'tests unitaires', 'junit', 'jest', 'vitest', 'mocha'],
+  'unit testing': ['unit test', 'tests unitaires', 'junit', 'jest', 'vitest', 'mocha'],
+  'tests unitaires': ['unit test', 'unit testing', 'junit', 'jest', 'vitest', 'mocha'],
+  'junit': ['unit test', 'unit testing', 'tests unitaires'],
+  'jest': ['unit test', 'unit testing', 'tests unitaires'],
+  'ci/cd': ['ci cd', 'cicd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab ci', 'gitlab'],
+  'ci cd': ['ci/cd', 'cicd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab ci', 'gitlab'],
+  'cicd': ['ci/cd', 'ci cd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab ci', 'gitlab'],
+  'ci-cd': ['ci/cd', 'ci cd', 'cicd', 'intégration continue', 'integration continue', 'github actions', 'gitlab ci', 'gitlab'],
+  'intégration continue': ['ci/cd', 'ci cd', 'cicd', 'ci-cd', 'github actions', 'gitlab ci', 'gitlab'],
+  'integration continue': ['ci/cd', 'ci cd', 'cicd', 'ci-cd', 'github actions', 'gitlab ci', 'gitlab'],
+  'notifications push': ['push notifications', 'firebase cloud messaging', 'fcm'],
+  'push notifications': ['notifications push', 'firebase cloud messaging', 'fcm'],
+  'fcm': ['notifications push', 'push notifications', 'firebase cloud messaging'],
+  'firebase': ['firebase cloud messaging', 'fcm', 'google firebase'],
+  'kubernetes': ['k8s'],
+  'k8s': ['kubernetes'],
+  'javascript': ['js'],
+  'js': ['javascript'],
+  'typescript': ['ts'],
+  'ts': ['typescript'],
+  'python': ['py'],
+  'kotlin': ['kt'],
 };
 
 // This helper verifies whether a skill token or its technical aliases exist in normalized text.
@@ -282,18 +302,24 @@ function applyGroundingFilter(
   const confirmedMatched: string[] = [];
   const demotedToMissing: string[] = [];
 
-  // Matched skills must be confirmed against cv text or demoted to missing when found in offer.
+  // Enforce strict set intersection: a skill enters matched only when present in both cv and offer.
   for (const skill of rawMatched) {
     const trimmed = skill.trim();
     if (!trimmed) {
       continue;
     }
 
-    if (hasSkillInText(trimmed, normalizedCv)) {
+    const inCv = hasSkillInText(trimmed, normalizedCv);
+    const inOffer = hasSkillInText(trimmed, normalizedOffer);
+
+    if (inCv && inOffer) {
+      // Skill satisfies cv ∩ offer — keep it as a confirmed match.
       confirmedMatched.push(trimmed);
-    } else if (hasSkillInText(trimmed, normalizedOffer)) {
+    } else if (!inCv && inOffer) {
+      // Skill is required by the offer but missing from the cv — demote to missing.
       demotedToMissing.push(trimmed);
     }
+    // Discard entirely when the skill exists in the cv but was never requested in the offer.
   }
 
   const candidateMissing: string[] = [];
@@ -305,13 +331,17 @@ function applyGroundingFilter(
       continue;
     }
 
-    if (hasSkillInText(trimmed, normalizedCv)) {
-      if (hasSkillInText(trimmed, normalizedOffer)) {
-        confirmedMatched.push(trimmed);
-      }
-    } else if (hasSkillInText(trimmed, normalizedOffer)) {
+    const inCv = hasSkillInText(trimmed, normalizedCv);
+    const inOffer = hasSkillInText(trimmed, normalizedOffer);
+
+    if (inCv && inOffer) {
+      // Skill is in both documents — llm mis-classified it as missing, so promote it.
+      confirmedMatched.push(trimmed);
+    } else if (!inCv && inOffer) {
+      // Skill is genuinely absent from the cv and required by the offer — keep as missing.
       candidateMissing.push(trimmed);
     }
+    // Discard when skill is absent from the offer entirely regardless of cv presence.
   }
 
   const dedupedMatched = deduplicateCaseInsensitive(confirmedMatched);
