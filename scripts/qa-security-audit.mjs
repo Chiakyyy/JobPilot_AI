@@ -218,7 +218,11 @@ function applyGroundingFilter(matchedSkills, missingSkills, cvText, offerText) {
   }
 
   const dedupedMatched = Array.from(new Set(confirmedMatched));
-  const matchedSet = new Set(dedupedMatched.map((s) => s.toLowerCase().replace(/\(.*?\)/g, '').trim()));
+
+  // Prune redundant shorter tokens when contained inside more specific labels.
+  const specificMatched = pruneContainedSkills(dedupedMatched);
+
+  const matchedSet = new Set(specificMatched.map((s) => s.toLowerCase().replace(/\(.*?\)/g, '').trim()));
 
   const filteredMissing = [];
   const allMissingPool = [...candidateMissing, ...demotedToMissing];
@@ -241,10 +245,151 @@ function applyGroundingFilter(matchedSkills, missingSkills, cvText, offerText) {
     filteredMissing.push(trimmed);
   }
 
+  const dedupedMissing = Array.from(new Set(filteredMissing));
+  const specificMissing = pruneContainedSkills(dedupedMissing).filter((missing) => {
+    const missingLower = missing.toLowerCase();
+    return !specificMatched.some((matched) => {
+      const matchedLower = matched.toLowerCase();
+      return hasSkillInText(missing, matchedLower) || hasSkillInText(matched, missingLower);
+    });
+  });
+
   return {
-    matched: dedupedMatched,
-    missing: Array.from(new Set(filteredMissing)),
+    matched: specificMatched,
+    missing: specificMissing,
   };
+}
+
+// This helper removes shorter skill tokens when a more specific label in the list already contains them.
+function pruneContainedSkills(items) {
+  const result = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const current = items[i];
+    const currentClean = current.trim();
+    if (!currentClean) {
+      continue;
+    }
+    const currentLower = currentClean.toLowerCase();
+
+    const isContained = items.some((other, j) => {
+      if (i === j) {
+        return false;
+      }
+      const otherClean = other.trim();
+      const otherLower = otherClean.toLowerCase();
+      if (otherLower.length < currentLower.length) {
+        return false;
+      }
+      if (otherLower.length === currentLower.length && j < i && hasSkillInText(currentClean, otherLower)) {
+        return true;
+      }
+      if (otherLower.length > currentLower.length && hasSkillInText(currentClean, otherLower)) {
+        return true;
+      }
+      return false;
+    });
+
+    if (!isContained) {
+      result.push(currentClean);
+    }
+  }
+
+  return result;
+}
+
+// This helper checks whether a sentence expresses a lack or training need for skills.
+function bulletExpressesLack(text) {
+  const lower = text.toLowerCase();
+  const lackKeywords = [
+    'absence', 'manque', 'aucun', 'aucune', 'pas de', "pas d'", 'sans ',
+    'non mentionn', 'non attest', 'non maîtr', 'non acquis', 'non visibl',
+    'lacune', 'déficit', 'faiblesse', 'limité', 'peu de', 'insuffisant',
+    'se former', 'formation', 'monter en compétence', 'acquérir', 'combler', 'apprendre',
+    'lack', 'missing', 'no experience', 'no mention', 'not mention', 'gap', 'weakness',
+    'train', 'learn', 'upskill', 'brush up',
+  ];
+  return lackKeywords.some((kw) => lower.includes(kw));
+}
+
+// This helper sanitizes prose bullets by removing contradictory claims regarding confirmed matched skills.
+function sanitizeProseBullets(bullets, matchedSkills, missingSkills, isRecommendations = false) {
+  const sanitized = [];
+
+  for (const bullet of bullets) {
+    const trimmed = bullet.trim();
+    if (!trimmed) {
+      continue;
+    }
+
+    const matchedInBullet = matchedSkills.filter((skill) =>
+      hasSkillInText(skill, trimmed.toLowerCase())
+    );
+
+    if (matchedInBullet.length === 0) {
+      sanitized.push(trimmed);
+      continue;
+    }
+
+    const claimsLack = isRecommendations ? bulletExpressesLack(trimmed) : true;
+    if (!claimsLack) {
+      sanitized.push(trimmed);
+      continue;
+    }
+
+    const missingInBullet = missingSkills.filter((missing) =>
+      hasSkillInText(missing, trimmed.toLowerCase())
+    );
+
+    // Drop bullets that only refer to already confirmed skills.
+    if (missingInBullet.length === 0) {
+      continue;
+    }
+
+    let cleaned = trimmed;
+
+    // Strip confirmed skill tokens and clean conjunctions from mixed bullets.
+    for (const skill of matchedInBullet) {
+      const escaped = escapeRegex(skill);
+      cleaned = cleaned.replace(
+        new RegExp(`(\\s*,\\s*|\\s+et\\s+|\\s+and\\s+)?\\b${escaped}\\b(\\s+et\\s+|\\s+and\\s+|\\s*,\\s*)?`, 'gi'),
+        (match, p1, p2) => (p1 && p2 ? p1 : ' ')
+      );
+
+      const aliases = SKILL_ALIASES[skill.toLowerCase()] ?? [];
+      for (const alias of aliases) {
+        const escapedAlias = escapeRegex(alias);
+        cleaned = cleaned.replace(
+          new RegExp(`(\\s*,\\s*|\\s+et\\s+|\\s+and\\s+)?\\b${escapedAlias}\\b(\\s+et\\s+|\\s+and\\s+|\\s*,\\s*)?`, 'gi'),
+          (match, p1, p2) => (p1 && p2 ? p1 : ' ')
+        );
+      }
+    }
+
+    cleaned = cleaned
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s+([.,;:])/g, '$1')
+      .replace(/,\s*,/g, ',')
+      .replace(/\b(?:et|and)\s+(?:et|and)\b/gi, 'et')
+      .replace(/\b(?:sur|en|avec|dans|de|d'|d’)\s*([.,;:])/gi, '$1')
+      .trim();
+
+    // Retain cleaned bullet when it still describes valid missing skills.
+    if (cleaned.length > 10 && missingSkills.some((m) => hasSkillInText(m, cleaned.toLowerCase()))) {
+      sanitized.push(cleaned);
+    }
+  }
+
+  // Fallback to neutral prose when all bullets were dropped due to contradictions.
+  if (sanitized.length === 0 && bullets.length > 0) {
+    if (isRecommendations) {
+      sanitized.push("Valoriser l'adéquation de vos compétences lors de vos échanges techniques.");
+    } else {
+      sanitized.push("Aucun écart bloquant identifié par rapport aux compétences requises.");
+    }
+  }
+
+  return sanitized;
 }
 
 const mockCvText = `
@@ -288,6 +433,34 @@ const testResult2 = applyGroundingFilter(
 );
 assert.strictEqual(testResult2.matched.includes('Docker'), false);
 assert.strictEqual(testResult2.missing.includes('Docker'), true);
+
+// Verify that shorter skill tokens are pruned when contained in a more specific label.
+const overlappingSkills = pruneContainedSkills([
+  'Environnement cloud AWS (S3, Lambda)',
+  'AWS',
+  'React Native',
+  'React',
+]);
+assert.deepStrictEqual(overlappingSkills, [
+  'Environnement cloud AWS (S3, Lambda)',
+  'React Native',
+]);
+
+// Verify that contradictory prose bullets are sanitized or dropped based on confirmed skills.
+const mockGaps = [
+  'Absence de maîtrise sur Kotlin.',
+  "Manque d'expérience sur Kotlin et Docker.",
+  'Aucune mention de PostgreSQL.',
+];
+const sanitizedGaps = sanitizeProseBullets(mockGaps, ['Kotlin', 'PostgreSQL'], ['Docker']);
+assert.deepStrictEqual(sanitizedGaps, ["Manque d'expérience sur Docker."]);
+
+const mockRecs = [
+  "Se former sur Kotlin avant l'entretien.",
+  'Mettre en avant vos compétences sur React Native.',
+];
+const sanitizedRecs = sanitizeProseBullets(mockRecs, ['Kotlin', 'React Native'], ['Docker'], true);
+assert.deepStrictEqual(sanitizedRecs, ['Mettre en avant vos compétences sur React Native.']);
 
 console.log('✓ Filtrage déterministe d’ancrage et isolation par frontières de mots validés.');
 

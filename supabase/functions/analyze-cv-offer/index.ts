@@ -130,6 +130,143 @@ function deduplicateCaseInsensitive(items: string[]): string[] {
   return result;
 }
 
+// This helper removes shorter skill tokens when a more specific label in the list already contains them.
+function pruneContainedSkills(items: string[]): string[] {
+  const result: string[] = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const current = items[i];
+    const currentClean = current.trim();
+    if (!currentClean) {
+      continue;
+    }
+    const currentLower = currentClean.toLowerCase();
+
+    const isContained = items.some((other, j) => {
+      if (i === j) {
+        return false;
+      }
+      const otherClean = other.trim();
+      const otherLower = otherClean.toLowerCase();
+      if (otherLower.length < currentLower.length) {
+        return false;
+      }
+      if (otherLower.length === currentLower.length && j < i && hasSkillInText(currentClean, otherLower)) {
+        return true;
+      }
+      if (otherLower.length > currentLower.length && hasSkillInText(currentClean, otherLower)) {
+        return true;
+      }
+      return false;
+    });
+
+    if (!isContained) {
+      result.push(currentClean);
+    }
+  }
+
+  return result;
+}
+
+// This helper checks whether a sentence expresses a lack or training need for skills.
+function bulletExpressesLack(text: string): boolean {
+  const lower = text.toLowerCase();
+  const lackKeywords = [
+    'absence', 'manque', 'aucun', 'aucune', 'pas de', "pas d'", 'sans ',
+    'non mentionn', 'non attest', 'non maîtr', 'non acquis', 'non visibl',
+    'lacune', 'déficit', 'faiblesse', 'limité', 'peu de', 'insuffisant',
+    'se former', 'formation', 'monter en compétence', 'acquérir', 'combler', 'apprendre',
+    'lack', 'missing', 'no experience', 'no mention', 'not mention', 'gap', 'weakness',
+    'train', 'learn', 'upskill', 'brush up',
+  ];
+  return lackKeywords.some((kw) => lower.includes(kw));
+}
+
+// This helper sanitizes prose bullets by removing contradictory claims regarding confirmed matched skills.
+function sanitizeProseBullets(
+  bullets: string[],
+  matchedSkills: string[],
+  missingSkills: string[],
+  isRecommendations = false
+): string[] {
+  const sanitized: string[] = [];
+
+  for (const bullet of bullets) {
+    const trimmed = bullet.trim();
+    if (!trimmed) {
+      continue;
+    }
+
+    const matchedInBullet = matchedSkills.filter((skill) =>
+      hasSkillInText(skill, trimmed.toLowerCase())
+    );
+
+    if (matchedInBullet.length === 0) {
+      sanitized.push(trimmed);
+      continue;
+    }
+
+    const claimsLack = isRecommendations ? bulletExpressesLack(trimmed) : true;
+    if (!claimsLack) {
+      sanitized.push(trimmed);
+      continue;
+    }
+
+    const missingInBullet = missingSkills.filter((missing) =>
+      hasSkillInText(missing, trimmed.toLowerCase())
+    );
+
+    // Drop bullets that only refer to already confirmed skills.
+    if (missingInBullet.length === 0) {
+      continue;
+    }
+
+    let cleaned = trimmed;
+
+    // Strip confirmed skill tokens and clean conjunctions from mixed bullets.
+    for (const skill of matchedInBullet) {
+      const escaped = escapeRegex(skill);
+      cleaned = cleaned.replace(
+        new RegExp(`(\\s*,\\s*|\\s+et\\s+|\\s+and\\s+)?\\b${escaped}\\b(\\s+et\\s+|\\s+and\\s+|\\s*,\\s*)?`, 'gi'),
+        (match, p1, p2) => (p1 && p2 ? p1 : ' ')
+      );
+
+      const aliases = SKILL_ALIASES[skill.toLowerCase()] ?? [];
+      for (const alias of aliases) {
+        const escapedAlias = escapeRegex(alias);
+        cleaned = cleaned.replace(
+          new RegExp(`(\\s*,\\s*|\\s+et\\s+|\\s+and\\s+)?\\b${escapedAlias}\\b(\\s+et\\s+|\\s+and\\s+|\\s*,\\s*)?`, 'gi'),
+          (match, p1, p2) => (p1 && p2 ? p1 : ' ')
+        );
+      }
+    }
+
+    cleaned = cleaned
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s+([.,;:])/g, '$1')
+      .replace(/,\s*,/g, ',')
+      .replace(/\b(?:et|and)\s+(?:et|and)\b/gi, 'et')
+      .replace(/\b(?:sur|en|avec|dans|de|d'|d’)\s*([.,;:])/gi, '$1')
+      .trim();
+
+    // Retain cleaned bullet when it still describes valid missing skills.
+    if (cleaned.length > 10 && missingSkills.some((m) => hasSkillInText(m, cleaned.toLowerCase()))) {
+      sanitized.push(cleaned);
+    }
+  }
+
+  // Fallback to neutral prose when all bullets were dropped due to contradictions.
+  if (sanitized.length === 0 && bullets.length > 0) {
+    if (isRecommendations) {
+      sanitized.push("Valoriser l'adéquation de vos compétences lors de vos échanges techniques.");
+    } else {
+      sanitized.push("Aucun écart bloquant identifié par rapport aux compétences requises.");
+    }
+  }
+
+  return sanitized;
+}
+
 // This helper applies bidirectional grounding filters between extracted cv text and offer text.
 function applyGroundingFilter(
   result: CvAnalysisOutput,
@@ -179,9 +316,12 @@ function applyGroundingFilter(
 
   const dedupedMatched = deduplicateCaseInsensitive(confirmedMatched);
 
+  // Prune redundant shorter tokens when contained inside more specific labels.
+  const specificMatched = pruneContainedSkills(dedupedMatched);
+
   // Build lookup set of matched skills to enforce strict mutual exclusivity.
   const matchedSet = new Set(
-    dedupedMatched.map((s) => s.trim().toLowerCase().replace(/\(.*?\)/g, '').trim())
+    specificMatched.map((s) => s.trim().toLowerCase().replace(/\(.*?\)/g, '').trim())
   );
 
   const filteredMissing: string[] = [];
@@ -210,10 +350,36 @@ function applyGroundingFilter(
 
   const dedupedMissing = deduplicateCaseInsensitive(filteredMissing);
 
+  // Prune redundant shorter tokens and exclude any token contained in matched skills.
+  const specificMissing = pruneContainedSkills(dedupedMissing).filter((missing) => {
+    const missingLower = missing.toLowerCase();
+    return !specificMatched.some((matched) => {
+      const matchedLower = matched.toLowerCase();
+      return hasSkillInText(missing, matchedLower) || hasSkillInText(matched, missingLower);
+    });
+  });
+
+  // Sanitize gaps and recommendations to eliminate contradictions with confirmed skills.
+  const sanitizedGaps = sanitizeProseBullets(
+    result.gaps_and_risks ?? [],
+    specificMatched,
+    specificMissing,
+    false
+  );
+
+  const sanitizedRecommendations = sanitizeProseBullets(
+    result.actionable_recommendations ?? [],
+    specificMatched,
+    specificMissing,
+    true
+  );
+
   return {
     ...result,
-    matched_skills: dedupedMatched,
-    missing_skills: dedupedMissing,
+    matched_skills: specificMatched,
+    missing_skills: specificMissing,
+    gaps_and_risks: sanitizedGaps,
+    actionable_recommendations: sanitizedRecommendations,
   };
 }
 
