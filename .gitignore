@@ -33,12 +33,13 @@ yarn-error.*
 # Environment variables and secrets
 .env
 .env*.local
-.env.example
+
+# Build artifacts
+*.apk
+*.aab
 
 # typescript
 *.tsbuildinfo
-
-example
 
 # generated native folders
 /ios

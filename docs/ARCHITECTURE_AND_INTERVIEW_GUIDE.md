@@ -6,6 +6,8 @@ This document provides a technical overview of the architecture, engineering dec
 - **Step 3 (Phase P2 / S06–S08)**: Core CRUD, State Management (TanStack Query), LinkedIn-style Shared Marketplace RLS, Dual-Party Applications Workflow, Recruiter Consultation Tracking, and Dashboard Analytics.
 - **Step 4 (Phase P3 / WF-03 / F03)**: Private File Storage, Binary Validation & Signed URLs (Supabase Storage, Expo Document Picker & FileSystem, Scanned-PDF Detection, Recruiter Preview).
 - **Step 5 (Phase P4 / S06 / WF-04 / WF-05 / F07 / F08)**: Server-Side AI Architecture, Cloudflare Workers AI Integration, Prompt Injection Defense, Atomic Quotas & Telemetry, French-First Consent & Interview Prep.
+- **Step 6 (Phase P5 / F09)**: GDPR Right to Erasure (`delete-account` Edge Function), Offline Resilience (`NetInfo` + TanStack Query `onlineManager`), Global Error Hardening & Automated Security Audit (`qa:audit`).
+- **Step 7 (Phase P6 / S07)**: Cloud Android APK Delivery (`eas.json`), Continuous Native Generation (`app.json`), Build-Time Environment Injection, Reproduction Guide & Delivery QA Report.
 
 ---
 
@@ -332,6 +334,17 @@ Authorized by ownership                   Authorized via EXISTS (applications + 
     2. **PDF Validation Logic**: Validates `%PDF-` magic-byte acceptance, rejection of non-PDF headers (`PNG`, plain text), and enforcement of the 5 MB upper bound.
     3. **AI Grounding & Boundary Isolation**: Validates delimiter isolation (`<untrusted_cv_data>`, `<untrusted_job_offer>`), token boundary regex matching (verifying `c` does not match `c#` and `go` does not match `django`), and mutual exclusivity between matched and missing skills.
 
+### Step 7: Cloud APK Delivery, Build Pipeline & Executive Interview Pitch
+
+- **APK vs. AAB & EAS Cloud Builds**:
+  - **`.apk` (Android Package)** vs. **`.aab` (Android App Bundle)**: Google Play Store requires `.aab` uploads so Play Dynamic Delivery can split native ABIs and screen densities per device. However, `.aab` files cannot be installed directly on an Android phone. For internal QA, stakeholder evaluation, and portfolio demos, we configure `eas.json` with `"android": { "buildType": "apk" }` on both the `preview` (`"distribution": "internal"`) and `production` profiles.
+  - **Continuous Native Generation (CNG) in the Cloud**: Neither `ios/` nor `android/` folders are tracked in Git (both are excluded in `.gitignore`). When `npx eas-cli@latest build --platform android --profile preview` runs, Expo's cloud workers invoke `npx expo prebuild`, apply our config plugins (`expo-router`, `expo-splash-screen`, `expo-secure-store`, `expo-document-picker`, `expo-image`), merge `android.blockedPermissions` (`READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE` stripped with `tools:node="remove"`), compile Gradle/Hermes bytecode, and sign the `.apk`—requiring zero local Android Studio or Java SDK installation.
+- **Build-Time Environment Injection (`EXPO_PUBLIC_*`)**:
+  - Local `.env` files are excluded from Git and ignored during EAS remote source uploads. Therefore, cloud APK builds require public client variables (`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_ENABLE_AI_QUOTA`) to be registered in Expo Services via `npx eas-cli@latest env:set --environment <preview|production> --visibility plaintext`.
+  - During bundling, Metro statically inlines `process.env.EXPO_PUBLIC_*` string literals into the compiled Hermes JavaScript bytecode inside the `.apk`. Consequently, **anything prefixed with `EXPO_PUBLIC_` is public by definition** and extractable from the binary; administrative credentials (`SUPABASE_SERVICE_ROLE_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) live strictly inside Supabase Edge Function Secrets.
+- **60-Second Executive Architecture Pitch**:
+  > *"JobPilot AI is a French-first, multi-tenant mobile career platform built with Expo SDK 58, React Native, and TypeScript using the Hermes engine and file-based Expo Router. Authentication tokens are hardware-encrypted in iOS Keychain and Android Keystore via `expo-secure-store`, and server state is managed declaratively with TanStack Query wired to `@react-native-community/netinfo` for offline resilience. Rather than building an intermediary Node REST server, we enforce multi-tenant data isolation directly inside PostgreSQL using Row-Level Security—enabling a shared job marketplace where recruiters and applicants share access via relational `EXISTS` policies, anti-self-application constraints, and idempotent consultation timestamps. Private PDF CVs undergo client-side `%PDF-` magic-byte and `/Encrypt` checks, upload atomically into a private Supabase Storage bucket partitioned by `auth.uid()` folders, and are previewed strictly through 5-minute signed URLs. For AI capabilities, Deno Edge Functions act as a zero-trust Backend-For-Frontend: they authenticate the caller's JWT, extract compressed PDF streams server-side with `unpdf` (rejecting image scans early), wrap untrusted text in XML prompt-injection delimiters, invoke Cloudflare Workers AI (`@cf/meta/llama-3.1-8b-instruct`) concurrently via `Promise.all` for 5–8 HR and 15–20 Technical questions, enforce Zod schemas plus deterministic CV skill-grounding filters, and support GDPR Article 17 erasure by purging Storage objects prior to cascading `auth.users` deletion—delivered via automated EAS cloud APK builds."*
+
 ---
 
 ## 3. Interview Q&A Bank
@@ -549,6 +562,24 @@ Authorized by ownership                   Authorized via EXISTS (applications + 
 > React Native and Expo applications compile client code into static JavaScript bundles (`index.android.bundle`, `main.jsbundle`) that can be unpacked and analyzed with basic reverse-engineering tools.
 > 1. **Zero Secret Footprint in Client**: We never store `SUPABASE_SERVICE_ROLE_KEY`, `CLOUDFLARE_API_TOKEN`, or backend database credentials in the client repository or `.env` files. Mobile code only accesses `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (anon key), which are safely gated by Row-Level Security.
 > 2. **Automated Static Secret Scanning**: We include an automated pre-build test (`npm run qa:audit`, implemented in `scripts/qa-security-audit.mjs`) using Node's built-in `assert` module. It scans all source files in `src/` and `.env.example` for forbidden strings (`service_role`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), failing CI/CD builds immediately if any server secret is accidentally committed.
+
+### Q28: What is the difference between `.apk` and `.aab` in Android builds, and how does Expo CNG compile native code without Android Studio?
+> **Answer:**
+> An **AAB** (Android App Bundle) is a publishing format required by Google Play so the store can dynamically generate optimized split APKs per user device architecture and screen DPI—however, `.aab` files cannot be sideloaded directly onto a phone. An **APK** (Android Package) is a universal, self-contained executable archive that installs directly onto any physical Android device or emulator.
+>
+> Using **Continuous Native Generation (CNG)** and `eas.json` configured with `"android": { "buildType": "apk" }`, we omit `android/` from Git completely. Expo Build runs `npx expo prebuild` on cloud Linux builders, applies all declarative `app.json` config plugins (`expo-secure-store`, `expo-document-picker`, `blockedPermissions`), compiles native Java/Kotlin modules and Hermes JS bytecode with Gradle, signs the binary with managed cloud keystores, and emits a shareable `.apk` download link—eliminating local Android SDK setup entirely.
+
+### Q29: How are environment variables handled differently during local `expo start` versus EAS cloud APK builds?
+> **Answer:**
+> Locally, Expo CLI loads `.env` at Metro runtime. In EAS cloud builds, `.env` is ignored by `.gitignore` and never uploaded to build servers, so builds fail to reach Supabase unless environment variables are configured in Expo Services (`npx eas-cli@latest env:set --environment preview --visibility plaintext`) and linked via the profile's `"environment"` field in `eas.json`.
+>
+> Crucially, `EXPO_PUBLIC_*` variables are statically **inlined into the compiled Hermes JS bundle** at build time, meaning any user can inspect them by decompiling the `.apk`. Therefore, `EXPO_PUBLIC_` is restricted strictly to public values (`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_ENABLE_AI_QUOTA`), while privileged secrets (`SUPABASE_SERVICE_ROLE_KEY`, `CLOUDFLARE_API_TOKEN`) stay exclusively inside Supabase Edge Function Secrets.
+
+### Q30: Why and how did you remove `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE` permissions from the Android manifest?
+> **Answer:**
+> Certain Expo modules (notably `expo-file-system`'s default config plugin) inject broad legacy Android permissions (`READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`) during `prebuild`. However, JobPilot AI selects resumes via Android's **Storage Access Framework** (`expo-document-picker` with `copyToCacheDirectory: true`), which grants temporary URI access exclusively to the file the user chooses and copies it into the app's sandboxed cache directory—requiring zero broad external storage permissions on modern Android.
+>
+> By declaring those two permissions under `android.blockedPermissions` in `app.json`, Expo's manifest merger inserts `tools:node="remove"` during CNG prebuild, enforcing the principle of least privilege and avoiding unnecessary Play Store permission disclosures.
 
 ---
 
