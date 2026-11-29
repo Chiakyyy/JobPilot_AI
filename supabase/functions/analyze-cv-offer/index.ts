@@ -15,8 +15,34 @@ function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// This helper verifies whether a skill token exists verbatim in extracted cv text using boundary matching.
-function isSkillPresentInCv(skill: string, normalizedCv: string): boolean {
+// This dictionary maps equivalent technical skill tokens and bilingual variants.
+const SKILL_ALIASES: Record<string, string[]> = {
+  'api rest': ['rest api', 'rest apis', 'apis rest', 'rest'],
+  'rest api': ['api rest', 'apis rest', 'rest apis', 'rest'],
+  'rest apis': ['api rest', 'apis rest', 'rest api', 'rest'],
+  'apis rest': ['api rest', 'rest api', 'rest apis', 'rest'],
+  'react': ['reactjs', 'react.js'],
+  'reactjs': ['react', 'react.js'],
+  'react.js': ['react', 'reactjs'],
+  'react native': ['react-native'],
+  'react-native': ['react native'],
+  'node': ['nodejs', 'node.js'],
+  'nodejs': ['node', 'node.js'],
+  'node.js': ['node', 'nodejs'],
+  'postgres': ['postgresql'],
+  'postgresql': ['postgres'],
+  'ci/cd': ['cicd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
+  'cicd': ['ci/cd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
+  'ci-cd': ['ci/cd', 'cicd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
+  'intégration continue': ['ci/cd', 'cicd', 'ci-cd', 'github actions', 'gitlab', 'docker'],
+  'integration continue': ['ci/cd', 'cicd', 'ci-cd', 'github actions', 'gitlab', 'docker'],
+  'notifications push': ['push notifications', 'firebase', 'fcm'],
+  'push notifications': ['notifications push', 'firebase', 'fcm'],
+  'firebase': ['notifications push', 'push notifications', 'fcm'],
+};
+
+// This helper verifies whether a skill token or its technical aliases exist in normalized text.
+function hasSkillInText(skill: string, normalizedText: string): boolean {
   const trimmed = skill.trim().toLowerCase();
   if (!trimmed) {
     return false;
@@ -29,35 +55,52 @@ function isSkillPresentInCv(skill: string, normalizedCv: string): boolean {
     .trim();
 
   const candidates = [trimmed, cleaned].filter((c) => c.length > 0);
+  const searchTerms = new Set<string>();
 
-  for (const candidate of candidates) {
+  for (const cand of candidates) {
+    searchTerms.add(cand);
+    if (cand.includes('-')) {
+      searchTerms.add(cand.replace(/-/g, ' '));
+    }
+    if (cand.includes(' ')) {
+      searchTerms.add(cand.replace(/\s+/g, '-'));
+    }
+    const aliases = SKILL_ALIASES[cand];
+    if (aliases) {
+      for (const alias of aliases) {
+        searchTerms.add(alias);
+      }
+    }
+  }
+
+  for (const term of searchTerms) {
     // Avoid matching single letter tokens that are not recognized programming languages like c or r.
-    if (candidate.length === 1 && !['c', 'r'].includes(candidate)) {
+    if (term.length === 1 && !['c', 'r'].includes(term)) {
       continue;
     }
 
-    const escaped = escapeRegex(candidate);
+    const escaped = escapeRegex(term);
 
     // Boundary check using non alphanumeric markers while preserving tech characters.
     const pattern = new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9+#])`, 'i');
-    if (pattern.test(normalizedCv)) {
+    if (pattern.test(normalizedText)) {
       return true;
     }
 
     // Also check plural variant when candidate length is at least three and does not end with s.
-    if (candidate.length >= 3 && !candidate.endsWith('s')) {
-      const pluralEscaped = escapeRegex(`${candidate}s`);
+    if (term.length >= 3 && !term.endsWith('s')) {
+      const pluralEscaped = escapeRegex(`${term}s`);
       const pluralPattern = new RegExp(`(^|[^a-z0-9])${pluralEscaped}($|[^a-z0-9+#])`, 'i');
-      if (pluralPattern.test(normalizedCv)) {
+      if (pluralPattern.test(normalizedText)) {
         return true;
       }
     }
 
     // Check composite slash tokens individually.
-    if (candidate.includes('/')) {
-      const subTokens = candidate.split('/').map((s) => s.trim()).filter((s) => s.length > 0);
+    if (term.includes('/')) {
+      const subTokens = term.split('/').map((s) => s.trim()).filter((s) => s.length > 0);
       for (const sub of subTokens) {
-        if (isSkillPresentInCv(sub, normalizedCv)) {
+        if (hasSkillInText(sub, normalizedText)) {
           return true;
         }
       }
@@ -87,24 +130,65 @@ function deduplicateCaseInsensitive(items: string[]): string[] {
   return result;
 }
 
-// This helper applies deterministic grounding filters to eliminate false positive missing skills and ui contradictions.
+// This helper applies bidirectional grounding filters between extracted cv text and offer text.
 function applyGroundingFilter(
   result: CvAnalysisOutput,
-  cvText: string
+  cvText: string,
+  offerText: string
 ): CvAnalysisOutput {
   const normalizedCv = cvText.toLowerCase();
+  const normalizedOffer = offerText.toLowerCase();
 
-  // Deduplicate matched skills case insensitively.
-  const dedupedMatched = deduplicateCaseInsensitive(result.matched_skills ?? []);
+  const rawMatched = result.matched_skills ?? [];
+  const rawMissing = result.missing_skills ?? [];
 
-  // Build a lookup set of normalized matched skills for mutual exclusivity check.
+  const confirmedMatched: string[] = [];
+  const demotedToMissing: string[] = [];
+
+  // Matched skills must be confirmed against cv text or demoted to missing when found in offer.
+  for (const skill of rawMatched) {
+    const trimmed = skill.trim();
+    if (!trimmed) {
+      continue;
+    }
+
+    if (hasSkillInText(trimmed, normalizedCv)) {
+      confirmedMatched.push(trimmed);
+    } else if (hasSkillInText(trimmed, normalizedOffer)) {
+      demotedToMissing.push(trimmed);
+    }
+  }
+
+  const candidateMissing: string[] = [];
+
+  // Missing skills present in cv text are promoted to matched when requested in offer.
+  for (const skill of rawMissing) {
+    const trimmed = skill.trim();
+    if (!trimmed) {
+      continue;
+    }
+
+    if (hasSkillInText(trimmed, normalizedCv)) {
+      if (hasSkillInText(trimmed, normalizedOffer)) {
+        confirmedMatched.push(trimmed);
+      }
+    } else if (hasSkillInText(trimmed, normalizedOffer)) {
+      candidateMissing.push(trimmed);
+    }
+  }
+
+  const dedupedMatched = deduplicateCaseInsensitive(confirmedMatched);
+
+  // Build lookup set of matched skills to enforce strict mutual exclusivity.
   const matchedSet = new Set(
     dedupedMatched.map((s) => s.trim().toLowerCase().replace(/\(.*?\)/g, '').trim())
   );
 
-  // Filter missing skills against cv text presence and matched skills mutual exclusivity.
   const filteredMissing: string[] = [];
-  for (const skill of result.missing_skills ?? []) {
+  const allMissingPool = [...candidateMissing, ...demotedToMissing];
+
+  // Retain missing skills that are requested in offer and completely absent from cv.
+  for (const skill of allMissingPool) {
     const trimmed = skill.trim();
     if (!trimmed) {
       continue;
@@ -113,13 +197,11 @@ function applyGroundingFilter(
     const lower = trimmed.toLowerCase();
     const cleanLower = lower.replace(/\(.*?\)/g, '').trim();
 
-    // Enforce mutual exclusivity with matched skills.
     if (matchedSet.has(lower) || matchedSet.has(cleanLower)) {
       continue;
     }
 
-    // Filter out false positive missing skills that are already present in the cv text.
-    if (isSkillPresentInCv(trimmed, normalizedCv)) {
+    if (hasSkillInText(trimmed, normalizedCv)) {
       continue;
     }
 
@@ -295,8 +377,8 @@ Deno.serve(async (req: Request) => {
       offerDescription,
     });
 
-    // Apply deterministic grounding post processing to guarantee factual skill extraction.
-    const groundedResult = applyGroundingFilter(analysisResult, cvText);
+    // Apply bidirectional grounding post processing to guarantee factual skill extraction.
+    const groundedResult = applyGroundingFilter(analysisResult, cvText, offerDescription);
 
     const durationMs = Date.now() - startTime;
     await adminClient

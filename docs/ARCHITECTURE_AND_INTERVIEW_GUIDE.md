@@ -497,20 +497,32 @@ Authorized by ownership                   Authorized via EXISTS (applications + 
 >    - It inserts a row with `status = 'pending'`. If a duplicate request arrives concurrently with the same idempotency key, the database rejects it immediately with a unique constraint violation (HTTP 409).
 > 4. **Finalization & Failure Recovery**: Once the AI inference completes, the row is updated to `status = 'completed'` with `duration_ms`. If the AI call fails or times out (25s AbortController), the row is updated to `status = 'failed'`, ensuring the user's remaining quota is not deducted.
 
-### Q21: How do you eliminate false-positive missing skills and grounding hallucinations in LLM CV-matching pipelines?
+### Q21: How do you eliminate false-positive missing skills, offer-echoing, and grounding hallucinations in LLM CV-matching pipelines?
 > **Answer:**
-> Production LLM pipelines processing resumes and job descriptions face two common grounding failures:
-> 1. **Set Confusion**: Models (especially lightweight ~8B parameter models) frequently confuse set intersection ($\text{Offer} \cap \text{CV}$) with set difference ($\text{Offer} \setminus \text{CV}$), flagging skills as "missing" even when prominently listed on the candidate's CV.
-> 2. **Irrelevant Tool Dumping**: Models often dump every technology mentioned on a resume into `matched_skills`, even if the job offer never asked for them.
+> Production LLM pipelines processing resumes and job descriptions face three severe grounding failure modes:
+> 1. **Offer-Echo Hallucination & Recency Bias**: LLMs exhibit strong attention bias towards the final context block. If the Job Offer is placed last in the prompt, the model tends to echo offer requirements directly into candidate `matched_skills` and `strengths`, claiming the candidate has skills they never possessed.
+> 2. **Set Confusion**: Models (especially lightweight ~8B parameter models) frequently confuse set intersection ($\text{CV} \cap \text{Offer}$) with set difference ($\text{Offer} \setminus \text{CV}$), flagging skills as "missing" even when prominently listed on the candidate's CV.
+> 3. **Irrelevant Tool Dumping & Vocabulary Mismatch**: Models often dump irrelevant resume tools into `matched_skills` (e.g. IDEs or secondary libraries not requested in the offer), or miss matches due to bilingual phrasing (e.g. `"API REST"` vs `"REST API"`, `"Intégration continue"` vs `"CI/CD"`).
 > 
-> Relying solely on prompt engineering is fundamentally non-deterministic. To guarantee 100% reliable grounding:
-> - **Strict Prompt Scoping**: We bound the system prompt so `matched_skills` only contains skills explicitly requested in the offer and evidenced in the CV, while `missing_skills` is strictly restricted to requirements absent from the CV. We set `temperature: 0.1` to reduce creative variance.
-> - **Deterministic TypeScript Post-Processing Guardrail**: In `supabase/functions/analyze-cv-offer/index.ts`, before returning data to the mobile client, we run `applyGroundingFilter`:
->   - **Verbatim Token Boundary Check**: It normalizes candidate missing skill keywords (stripping parenthetical details and action prefixes) and verifies them against the raw extracted CV text using word-boundary regexes that respect programming language symbols (e.g. `C#`, `C++`, `.NET MAUI`, `REST API`, `Go`). If a skill exists anywhere in the candidate's CV text, it is deterministically pruned from `missing_skills`.
->   - **Mutual Exclusivity Enforcement**: Any skill appearing in `matched_skills` is stripped from `missing_skills` case-insensitively to prevent contradictory UI states.
->   - **Deduplication**: Case-insensitive deduplication preserves clean, non-redundant pill lists in the UI.
+> Relying solely on prompt engineering is fundamentally non-deterministic. We solve this through a multi-tiered architecture combining prompt attention ordering, system guardrails, and bidirectional deterministic post-processing:
 > 
-> This multi-layered approach combines the semantic extraction power of LLMs with the absolute mathematical certainty of deterministic code.
+> #### 1. Attention Ordering & Prompt Guardrails (`supabase/functions/_shared/promptGuard.ts`)
+> - **Inverted Context Order**: In `buildCvAnalysisPrompt`, we place `<untrusted_job_offer>` first and `<untrusted_cv_data>` second (last). Because the candidate's actual CV is the final block in the model's attention window, recency attention anchors firmly on the candidate's real experience.
+> - **Strict Evidence Constraint**: The system prompt commands that every bullet point in `strengths` must cite concrete, verifiable evidence from `<untrusted_cv_data>` (specific projects, internships, tools, degrees) and strictly forbids copying or paraphrasing offer requirements as candidate strengths.
+> - **Low Temperature**: Set `temperature: 0.1` to minimize stochastic deviations.
+> 
+> #### 2. Bidirectional Deterministic Verification (`supabase/functions/analyze-cv-offer/index.ts`)
+> Before returning data to the mobile client, `applyGroundingFilter` deterministically verifies both sets across both documents:
+> - **Demoting Hallucinated Matches**: For each item in `matched_skills`, we verify whether the candidate actually has it via `hasSkillInText(skill, normalizedCv)`. If absent from the CV but present in the offer via `hasSkillInText(skill, normalizedOffer)`, the model hallucinated an offer requirement as a match: it is immediately demoted to `missing_skills`. If absent from both, it is discarded.
+> - **Promoting Valid Missing Skills**: For each item in `missing_skills`, if `hasSkillInText(skill, normalizedCv)` is true, the candidate actually possesses it. If also requested in the offer, it is promoted to `matched_skills`. If not requested in the offer, it is discarded.
+> - **Pruning Unrequested Requirements**: Any missing skill not found in `normalizedOffer` is discarded, ensuring `missing_skills` represents strictly $\text{Offer} \setminus \text{CV}$.
+> - **Mutual Exclusivity & Deduplication**: We enforce $\text{matched_skills} \cap \text{missing_skills} = \emptyset$ and case-insensitive deduplication, eliminating contradictory UI states.
+> 
+> #### 3. Bilingual Alias Normalization & Boundary Matching
+> - **Bilingual Alias Mapping**: `SKILL_ALIASES` normalizes equivalent technical tokens across French and English (e.g. `'api rest'` $\leftrightarrow$ `'rest api'`, `'ci/cd'` $\leftrightarrow$ `'intégration continue'` / `'github actions'` / `'docker'`, `'notifications push'` $\leftrightarrow$ `'firebase'`, `'reactjs'` $\leftrightarrow$ `'react'`, `'postgres'` $\leftrightarrow$ `'postgresql'`).
+> - **Word Boundary Regexes**: Boundary matching `(^|[^a-z0-9])${escaped}($|[^a-z0-9+#])` respects programming symbols (e.g. `C#`, `C++`, `.NET MAUI`, `REST API`) while preventing short tokens like `c` or `go` from colliding with supersets like `c#` or `django`.
+> 
+> This multi-layered approach combines the semantic extraction capabilities of LLMs with the absolute mathematical certainty of deterministic set operations.
 
 ### Q22: Why and how do you split LLM generation into parallel fan-out calls (`Promise.all`) instead of a single prompt?
 > **Answer:**

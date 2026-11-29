@@ -90,11 +90,39 @@ console.log('✓ Validation de la signature magique %PDF- et des bornes de taill
 // This section verifies factual grounding and boundary token isolation algorithms.
 console.log('\n--- Test 3 : Ancrage factuel et élimination déterministe des faux positifs IA ---');
 
+// This dictionary defines technical skill aliases for bilingual matching.
+const SKILL_ALIASES = {
+  'api rest': ['rest api', 'rest apis', 'apis rest', 'rest'],
+  'rest api': ['api rest', 'apis rest', 'rest apis', 'rest'],
+  'rest apis': ['api rest', 'apis rest', 'rest api', 'rest'],
+  'apis rest': ['api rest', 'rest api', 'rest apis', 'rest'],
+  'react': ['reactjs', 'react.js'],
+  'reactjs': ['react', 'react.js'],
+  'react.js': ['react', 'reactjs'],
+  'react native': ['react-native'],
+  'react-native': ['react native'],
+  'node': ['nodejs', 'node.js'],
+  'nodejs': ['node', 'node.js'],
+  'node.js': ['node', 'nodejs'],
+  'postgres': ['postgresql'],
+  'postgresql': ['postgres'],
+  'ci/cd': ['cicd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
+  'cicd': ['ci/cd', 'ci-cd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
+  'ci-cd': ['ci/cd', 'cicd', 'intégration continue', 'integration continue', 'github actions', 'gitlab', 'docker'],
+  'intégration continue': ['ci/cd', 'cicd', 'ci-cd', 'github actions', 'gitlab', 'docker'],
+  'integration continue': ['ci/cd', 'cicd', 'ci-cd', 'github actions', 'gitlab', 'docker'],
+  'notifications push': ['push notifications', 'firebase', 'fcm'],
+  'push notifications': ['notifications push', 'firebase', 'fcm'],
+  'firebase': ['notifications push', 'push notifications', 'fcm'],
+};
+
+// This helper escapes special regular expression characters in skill strings.
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function isSkillPresentInCv(skill, normalizedCv) {
+// This helper verifies whether a skill token or its technical aliases exist in normalized text.
+function hasSkillInText(skill, normalizedText) {
   const trimmed = skill.trim().toLowerCase();
   if (!trimmed) {
     return false;
@@ -105,32 +133,111 @@ function isSkillPresentInCv(skill, normalizedCv) {
     .trim();
 
   const candidates = [trimmed, cleaned].filter((c) => c.length > 0);
+  const searchTerms = new Set();
 
-  for (const candidate of candidates) {
-    if (candidate.length === 1 && !['c', 'r'].includes(candidate)) {
+  for (const cand of candidates) {
+    searchTerms.add(cand);
+    if (cand.includes('-')) {
+      searchTerms.add(cand.replace(/-/g, ' '));
+    }
+    if (cand.includes(' ')) {
+      searchTerms.add(cand.replace(/\s+/g, '-'));
+    }
+    const aliases = SKILL_ALIASES[cand];
+    if (aliases) {
+      for (const alias of aliases) {
+        searchTerms.add(alias);
+      }
+    }
+  }
+
+  for (const term of searchTerms) {
+    if (term.length === 1 && !['c', 'r'].includes(term)) {
       continue;
     }
-    const escaped = escapeRegex(candidate);
+    const escaped = escapeRegex(term);
     const pattern = new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9+#])`, 'i');
-    if (pattern.test(normalizedCv)) {
+    if (pattern.test(normalizedText)) {
       return true;
+    }
+    if (term.length >= 3 && !term.endsWith('s')) {
+      const pluralEscaped = escapeRegex(`${term}s`);
+      const pluralPattern = new RegExp(`(^|[^a-z0-9])${pluralEscaped}($|[^a-z0-9+#])`, 'i');
+      if (pluralPattern.test(normalizedText)) {
+        return true;
+      }
+    }
+    if (term.includes('/')) {
+      const subTokens = term.split('/').map((s) => s.trim()).filter((s) => s.length > 0);
+      for (const sub of subTokens) {
+        if (hasSkillInText(sub, normalizedText)) {
+          return true;
+        }
+      }
     }
   }
   return false;
 }
 
-function applyGroundingFilter(matchedSkills, missingSkills, cvText) {
+// This helper applies bidirectional grounding filters across cv text and job offer text.
+function applyGroundingFilter(matchedSkills, missingSkills, cvText, offerText) {
   const normalizedCv = cvText.toLowerCase();
-  const dedupedMatched = Array.from(new Set(matchedSkills.map((s) => s.trim()))).filter(Boolean);
-  const matchedSet = new Set(dedupedMatched.map((s) => s.toLowerCase()));
+  const normalizedOffer = offerText.toLowerCase();
 
-  const filteredMissing = [];
+  const confirmedMatched = [];
+  const demotedToMissing = [];
+
+  // Matched skills must be confirmed against cv text or demoted to missing when found in offer.
+  for (const skill of matchedSkills) {
+    const trimmed = skill.trim();
+    if (!trimmed) {
+      continue;
+    }
+    if (hasSkillInText(trimmed, normalizedCv)) {
+      confirmedMatched.push(trimmed);
+    } else if (hasSkillInText(trimmed, normalizedOffer)) {
+      demotedToMissing.push(trimmed);
+    }
+  }
+
+  const candidateMissing = [];
+
+  // Missing skills present in cv text are promoted to matched when requested in offer.
   for (const skill of missingSkills) {
     const trimmed = skill.trim();
-    if (!trimmed) continue;
+    if (!trimmed) {
+      continue;
+    }
+    if (hasSkillInText(trimmed, normalizedCv)) {
+      if (hasSkillInText(trimmed, normalizedOffer)) {
+        confirmedMatched.push(trimmed);
+      }
+    } else if (hasSkillInText(trimmed, normalizedOffer)) {
+      candidateMissing.push(trimmed);
+    }
+  }
+
+  const dedupedMatched = Array.from(new Set(confirmedMatched));
+  const matchedSet = new Set(dedupedMatched.map((s) => s.toLowerCase().replace(/\(.*?\)/g, '').trim()));
+
+  const filteredMissing = [];
+  const allMissingPool = [...candidateMissing, ...demotedToMissing];
+
+  // Retain missing skills that are requested in offer and completely absent from cv.
+  for (const skill of allMissingPool) {
+    const trimmed = skill.trim();
+    if (!trimmed) {
+      continue;
+    }
     const lower = trimmed.toLowerCase();
-    if (matchedSet.has(lower)) continue;
-    if (isSkillPresentInCv(trimmed, normalizedCv)) continue;
+    const cleanLower = lower.replace(/\(.*?\)/g, '').trim();
+
+    if (matchedSet.has(lower) || matchedSet.has(cleanLower)) {
+      continue;
+    }
+    if (hasSkillInText(trimmed, normalizedCv)) {
+      continue;
+    }
     filteredMissing.push(trimmed);
   }
 
@@ -146,28 +253,41 @@ Compétences clés : TypeScript, React Native, C#, .NET MAUI, Firebase, Figma, R
 Expérience solide en intégration continue et méthodologie Scrum.
 `;
 
-// Verify that skills present in the cv are removed from missing skills.
+const mockOfferText = `
+Nous recherchons un développeur mobile React Native et TypeScript.
+Compétences requises : React Native, TypeScript, Docker, Kubernetes, AWS, API REST, CI/CD.
+`;
+
+// Verify bidirectional promotion of valid skills and demotion of unevidenced skills.
 const testResult1 = applyGroundingFilter(
-  ['React Native'],
-  ['Firebase', 'Docker', 'AWS'],
-  mockCvText
+  ['React Native', 'Kubernetes'],
+  ['Firebase', 'Docker', 'AWS', 'TypeScript', 'Photoshop'],
+  mockCvText,
+  mockOfferText
 );
-assert.deepStrictEqual(testResult1.missing, ['Docker', 'AWS']);
+assert.deepStrictEqual(testResult1.matched, ['React Native', 'TypeScript']);
+assert.deepStrictEqual(testResult1.missing, ['Docker', 'AWS', 'Kubernetes']);
 
 // Verify boundary condition that programming language c does not match c sharp.
-assert.strictEqual(isSkillPresentInCv('c', mockCvText.toLowerCase()), false);
+assert.strictEqual(hasSkillInText('c', mockCvText.toLowerCase()), false);
 
 // Verify boundary condition that go does not match django.
 const djangoCv = 'Développeur backend django et python';
-assert.strictEqual(isSkillPresentInCv('go', djangoCv), false);
+assert.strictEqual(hasSkillInText('go', djangoCv), false);
+
+// Verify bilingual alias matching between rest api and api rest.
+assert.strictEqual(hasSkillInText('API REST', mockCvText.toLowerCase()), true);
+assert.strictEqual(hasSkillInText('CI/CD', mockCvText.toLowerCase()), true);
 
 // Verify mutual exclusivity between matched and missing skills.
 const testResult2 = applyGroundingFilter(
   ['Docker'],
   ['Docker', 'Kubernetes'],
-  mockCvText
+  mockCvText,
+  mockOfferText
 );
-assert.deepStrictEqual(testResult2.missing, ['Kubernetes']);
+assert.strictEqual(testResult2.matched.includes('Docker'), false);
+assert.strictEqual(testResult2.missing.includes('Docker'), true);
 
 console.log('✓ Filtrage déterministe d’ancrage et isolation par frontières de mots validés.');
 
