@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -12,7 +11,18 @@ import {
   View,
 } from 'react-native';
 
+import {
+  AppCard,
+  EmptyState,
+  ErrorRetryCard,
+  ScreenContainer,
+  SecondaryButton,
+  SkeletonCard,
+  StatusBadge,
+  StatusBadgeVariant,
+} from '@/components/ui';
 import { useApplications } from '@/hooks/useApplications';
+import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/theme/tokens';
 import { Application, ApplicationStatus } from '@/types/database';
 
 interface FilterOption {
@@ -29,15 +39,15 @@ const STATUS_FILTERS: FilterOption[] = [
   { label: 'Refusée', value: 'Rejected' },
 ];
 
-const STATUS_CONFIG: Record<ApplicationStatus, { label: string; bg: string; text: string }> = {
-  Saved: { label: 'Enregistrée', bg: '#F1F5F9', text: '#475569' },
-  Applied: { label: 'Postulé', bg: '#EFF6FF', text: '#2563EB' },
-  Interview: { label: 'Entretien', bg: '#FEF3C7', text: '#D97706' },
-  Offer: { label: 'Offre', bg: '#ECFDF5', text: '#059669' },
-  Rejected: { label: 'Refusée', bg: '#FEF2F2', text: '#DC2626' },
+const STATUS_BADGE_MAP: Record<ApplicationStatus, StatusBadgeVariant> = {
+  Saved: 'saved',
+  Applied: 'applied',
+  Interview: 'interview',
+  Offer: 'offer',
+  Rejected: 'rejected',
 };
 
-// This screen presents candidate applications with status filters, progression cards and consultation badges.
+// Presents candidate applications with status filters, progression cards, and consultation badges.
 export default function ApplicationsScreen() {
   const router = useRouter();
   const [selectedStatus, setSelectedStatus] = useState<string>('All');
@@ -54,14 +64,14 @@ export default function ApplicationsScreen() {
   const totalCount = data?.count || 0;
   const totalPages = Math.ceil(totalCount / pageSize);
 
-  // This function navigates to the detailed view of a selected application.
+  // Navigates to the detailed view of a selected application.
   const handleSelectApplication = (id: string) => {
     router.push(`/applications/${id}` as never);
   };
 
-  // This function renders an individual application card with recruiter consultation status.
+  // Renders an individual application card with recruiter consultation status.
   const renderItem = ({ item }: { item: Application }) => {
-    const config = STATUS_CONFIG[item.status] || STATUS_CONFIG.Applied;
+    const badgeVariant = STATUS_BADGE_MAP[item.status] || 'applied';
     const formattedDate = new Date(item.applied_at).toLocaleDateString('fr-FR', {
       day: 'numeric',
       month: 'short',
@@ -76,49 +86,60 @@ export default function ApplicationsScreen() {
       : null;
 
     return (
-      <Pressable style={styles.card} onPress={() => handleSelectApplication(item.id)}>
-        <View style={styles.cardTopRow}>
-          <Text style={styles.companyName}>{item.offer?.company || 'Entreprise'}</Text>
-          <View style={styles.badgeGroup}>
+      <Pressable
+        onPress={() => handleSelectApplication(item.id)}
+        style={({ pressed }) => [pressed && styles.pressedCard]}
+      >
+        <AppCard style={styles.card}>
+          <View style={styles.cardTopRow}>
+            <View style={styles.cardTitleCol}>
+              <Text style={styles.companyName} numberOfLines={1}>
+                {item.offer?.company || 'Entreprise'}
+              </Text>
+              <Text style={styles.jobTitle} numberOfLines={2}>
+                {item.offer?.title || 'Poste sans titre'}
+              </Text>
+            </View>
+            <StatusBadge variant={badgeVariant} />
+          </View>
+
+          <View style={styles.badgeRow}>
             {isViewed ? (
-              <View style={styles.viewedBadge}>
-                <Ionicons name="eye-outline" size={13} color="#059669" style={styles.viewedIcon} />
-                <Text style={styles.viewedBadgeText}>
-                  Vue par le recruteur{viewedDate ? ` (${viewedDate})` : ''}
+              <StatusBadge
+                variant="viewed"
+                label={`Vue par le recruteur${viewedDate ? ` (${viewedDate})` : ''}`}
+              />
+            ) : (
+              <StatusBadge variant="unviewed" label="Non consultée" />
+            )}
+
+            {item.offer?.location ? (
+              <View style={styles.locationChip}>
+                <Ionicons name="location-outline" size={12} color={colors.neutral.textSecondary} />
+                <Text style={styles.locationText} numberOfLines={1}>
+                  {item.offer.location}
                 </Text>
               </View>
-            ) : (
-              <View style={styles.unviewedBadge}>
-                <Text style={styles.unviewedBadgeText}>Non consultée</Text>
-              </View>
-            )}
-            <View style={[styles.statusBadge, { backgroundColor: config.bg }]}>
-              <Text style={[styles.statusText, { color: config.text }]}>{config.label}</Text>
-            </View>
+            ) : null}
           </View>
-        </View>
 
-        <Text style={styles.jobTitle}>{item.offer?.title || 'Poste sans titre'}</Text>
-
-        {item.offer?.location && (
-          <Text style={styles.locationText}>📍 {item.offer.location}</Text>
-        )}
-
-        <View style={styles.cardFooter}>
-          <Text style={styles.dateText}>Postulé le {formattedDate}</Text>
-          <Text style={styles.chevronText}>Détails →</Text>
-        </View>
+          <View style={styles.cardFooter}>
+            <Text style={styles.dateText}>Postulé le {formattedDate}</Text>
+            <Text style={styles.chevronText}>Détails →</Text>
+          </View>
+        </AppCard>
       </Pressable>
     );
   };
 
   return (
-    <View style={styles.container}>
+    <ScreenContainer scrollable={false} edges={['left', 'right']} contentContainerStyle={styles.container}>
       <View style={styles.filterSection}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterScroll}>
+          contentContainerStyle={styles.filterScroll}
+        >
           {STATUS_FILTERS.map((filter) => {
             const isSelected = selectedStatus === filter.value;
             return (
@@ -128,7 +149,8 @@ export default function ApplicationsScreen() {
                 onPress={() => {
                   setSelectedStatus(filter.value);
                   setPage(0);
-                }}>
+                }}
+              >
                 <Text style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}>
                   {filter.label}
                 </Text>
@@ -139,307 +161,193 @@ export default function ApplicationsScreen() {
       </View>
 
       {isLoading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color="#2563EB" />
-          <Text style={styles.stateText}>Chargement des candidatures...</Text>
+        <View style={styles.skeletonList}>
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
         </View>
       ) : isError ? (
-        <View style={styles.centerBox}>
-          <Text style={styles.errorTitle}>Erreur de chargement</Text>
-          <Text style={styles.errorText}>
-            {error instanceof Error ? error.message : 'Impossible de récupérer les candidatures.'}
-          </Text>
-          <Pressable style={styles.retryButton} onPress={() => refetch()}>
-            <Text style={styles.retryButtonText}>Réessayer</Text>
-          </Pressable>
-        </View>
+        <ErrorRetryCard
+          title="Erreur de chargement"
+          message={
+            error instanceof Error
+              ? error.message
+              : 'Impossible de récupérer les candidatures.'
+          }
+          onRetry={() => {
+            void refetch();
+          }}
+        />
       ) : applications.length === 0 ? (
-        <View style={styles.centerBox}>
-          <Text style={styles.emptyIcon}>📋</Text>
-          <Text style={styles.emptyTitle}>Aucune candidature</Text>
-          <Text style={styles.emptySubtitle}>
-            {selectedStatus !== 'All'
-              ? 'Aucune candidature ne se trouve dans cette catégorie.'
-              : 'Vous n’avez pas encore postulé à une offre. Explorez vos offres pour démarrer un suivi.'}
-          </Text>
-          <Pressable
-            style={styles.emptyButton}
-            onPress={() => router.push('/(tabs)/offers' as never)}>
-            <Text style={styles.emptyButtonText}>Consulter les offres</Text>
-          </Pressable>
-        </View>
+        <EmptyState
+          icon="document-text-outline"
+          title="Aucune candidature"
+          description={
+            selectedStatus === 'All'
+              ? 'Vous n’avez pas encore postulé à une offre d’emploi.'
+              : 'Aucune candidature ne correspond au statut sélectionné.'
+          }
+          actionLabel="Explorer les offres"
+          onAction={() => router.push('/(tabs)/offers')}
+        />
       ) : (
-        <>
-          <FlatList
-            data={applications}
-            keyExtractor={(item) => item.id}
-            renderItem={renderItem}
-            contentContainerStyle={styles.listContent}
-            refreshControl={
-              <RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} />
-            }
-          />
-
-          {totalPages > 1 && (
-            <View style={styles.paginationRow}>
-              <Pressable
-                style={[styles.pageButton, page === 0 && styles.pageButtonDisabled]}
-                disabled={page === 0}
-                onPress={() => setPage((p) => Math.max(0, p - 1))}>
-                <Text style={styles.pageButtonText}>Précédent</Text>
-              </Pressable>
-              <Text style={styles.pageInfoText}>
-                Page {page + 1} sur {totalPages}
-              </Text>
-              <Pressable
-                style={[
-                  styles.pageButton,
-                  page >= totalPages - 1 && styles.pageButtonDisabled,
-                ]}
-                disabled={page >= totalPages - 1}
-                onPress={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>
-                <Text style={styles.pageButtonText}>Suivant</Text>
-              </Pressable>
-            </View>
-          )}
-        </>
+        <FlatList
+          data={applications}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => {
+                void refetch();
+              }}
+              tintColor={colors.brand.primary}
+              colors={[colors.brand.primary]}
+            />
+          }
+          ListFooterComponent={
+            totalPages > 1 ? (
+              <View style={styles.paginationRow}>
+                <SecondaryButton
+                  title="Précédent"
+                  disabled={page === 0}
+                  onPress={() => setPage((p) => Math.max(0, p - 1))}
+                  style={styles.pageBtn}
+                />
+                <Text style={styles.pageIndicator}>
+                  Page {page + 1} / {totalPages}
+                </Text>
+                <SecondaryButton
+                  title="Suivant"
+                  disabled={page + 1 >= totalPages}
+                  onPress={() => setPage((p) => p + 1)}
+                  style={styles.pageBtn}
+                />
+              </View>
+            ) : undefined
+          }
+        />
       )}
-    </View>
+    </ScreenContainer>
   );
 }
 
-// This stylesheet defines display parameters for the candidatures list screen.
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+    paddingTop: spacing.sm,
+    gap: spacing.md,
   },
   filterSection: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    paddingVertical: 12,
+    marginHorizontal: -spacing.lg,
   },
   filterScroll: {
-    paddingHorizontal: 16,
-    gap: 8,
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: '#F1F5F9',
+    minHeight: TOUCH_TARGET_MIN - 8,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.full,
+    backgroundColor: colors.neutral.surface,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.neutral.border,
+    justifyContent: 'center',
   },
   filterChipActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
+    backgroundColor: colors.brand.primary,
+    borderColor: colors.brand.primary,
   },
   filterChipText: {
     fontSize: 13,
-    fontWeight: '500',
-    color: '#475569',
+    fontWeight: '600',
+    color: colors.neutral.textSecondary,
   },
   filterChipTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
+    color: colors.neutral.textInverse,
+  },
+  skeletonList: {
+    gap: spacing.md,
   },
   listContent: {
-    padding: 16,
-    gap: 12,
+    gap: spacing.md,
+    paddingBottom: spacing.xxxl,
+  },
+  pressedCard: {
+    opacity: 0.9,
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-    marginBottom: 4,
+    gap: spacing.sm,
   },
   cardTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-    gap: 8,
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  cardTitleCol: {
+    flex: 1,
+    gap: 2,
   },
   companyName: {
-    fontSize: 13,
+    ...typography.caption,
     fontWeight: '600',
-    color: '#64748B',
-    textTransform: 'uppercase',
-    flex: 1,
-  },
-  badgeGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-  },
-  viewedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  viewedIcon: {
-    marginRight: 3,
-  },
-  viewedBadgeText: {
-    color: '#059669',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  unviewedBadge: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#E2E8F0',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  unviewedBadgeText: {
-    color: '#64748B',
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  statusBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '600',
+    color: colors.brand.primary,
   },
   jobTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 6,
+    ...typography.h3,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    alignItems: 'center',
+  },
+  locationChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.neutral.surfaceMuted,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.full,
   },
   locationText: {
-    fontSize: 13,
-    color: '#475569',
-    marginBottom: 10,
+    fontSize: 12,
+    color: colors.neutral.textSecondary,
+    fontWeight: '500',
   },
   cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    paddingTop: 10,
-    marginTop: 4,
+    borderTopColor: colors.neutral.surfaceMuted,
+    paddingTop: spacing.sm,
   },
   dateText: {
+    ...typography.caption,
     fontSize: 12,
-    color: '#94A3B8',
   },
   chevronText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#2563EB',
-  },
-  centerBox: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  stateText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#64748B',
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#DC2626',
-    marginBottom: 8,
-  },
-  errorText: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  retryButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-  },
-  retryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  emptyIcon: {
-    fontSize: 40,
-    marginBottom: 12,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  emptyButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-  },
-  emptyButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
+    color: colors.brand.primary,
   },
   paginationRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 14,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    justifyContent: 'space-between',
+    marginTop: spacing.sm,
+    gap: spacing.sm,
   },
-  pageButton: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+  pageBtn: {
+    minWidth: 100,
   },
-  pageButtonDisabled: {
-    opacity: 0.4,
-  },
-  pageButtonText: {
-    color: '#2563EB',
+  pageIndicator: {
+    ...typography.caption,
     fontWeight: '600',
-    fontSize: 13,
-  },
-  pageInfoText: {
-    fontSize: 13,
-    color: '#64748B',
-    fontWeight: '500',
   },
 });

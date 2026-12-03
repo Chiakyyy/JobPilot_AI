@@ -1,23 +1,21 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import {
+  AppCard,
+  FormInput,
+  PrimaryButton,
+  ScreenContainer,
+} from '@/components/ui';
 import { useOfferMutations } from '@/hooks/useOffers';
 import { OfferFormData, offerSchema } from '@/lib/validations/offer';
+import { colors, radii, spacing, typography } from '@/theme/tokens';
 
-// This screen provides the form interface to record a new job offer.
+// Provides the form interface to record a new job offer.
 export default function NewOfferScreen() {
   const router = useRouter();
   const { createOffer, isCreating } = useOfferMutations();
@@ -39,7 +37,7 @@ export default function NewOfferScreen() {
     },
   });
 
-  // This function submits the offer form and navigates to the newly created record.
+  // Submits the offer form and navigates to the newly created record.
   const onSubmit = async (values: OfferFormData) => {
     try {
       setErrorMessage(null);
@@ -62,249 +60,162 @@ export default function NewOfferScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {errorMessage && (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{errorMessage}</Text>
-          </View>
-        )}
-
-        <View style={styles.formCard}>
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Titre du poste *</Text>
-            <Controller
-              control={control}
-              name="title"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
-                  style={[styles.input, errors.title && styles.inputError]}
-                  placeholder="ex. Développeur Full Stack React Native"
-                  placeholderTextColor="#94A3B8"
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  value={value}
-                  editable={!isCreating}
-                />
-              )}
-            />
-            {errors.title && <Text style={styles.fieldError}>{errors.title.message}</Text>}
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Entreprise *</Text>
-            <Controller
-              control={control}
-              name="company"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
-                  style={[styles.input, errors.company && styles.inputError]}
-                  placeholder="ex. TechCorp Solutions"
-                  placeholderTextColor="#94A3B8"
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  value={value}
-                  editable={!isCreating}
-                />
-              )}
-            />
-            {errors.company && <Text style={styles.fieldError}>{errors.company.message}</Text>}
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Localisation</Text>
-            <Controller
-              control={control}
-              name="location"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
-                  style={[styles.input, errors.location && styles.inputError]}
-                  placeholder="ex. Paris, France / Télétravail"
-                  placeholderTextColor="#94A3B8"
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  value={value || ''}
-                  editable={!isCreating}
-                />
-              )}
-            />
-            {errors.location && <Text style={styles.fieldError}>{errors.location.message}</Text>}
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Lien de l’offre</Text>
-            <Controller
-              control={control}
-              name="url"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
-                  style={[styles.input, errors.url && styles.inputError]}
-                  placeholder="https://..."
-                  placeholderTextColor="#94A3B8"
-                  keyboardType="url"
-                  autoCapitalize="none"
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  value={value || ''}
-                  editable={!isCreating}
-                />
-              )}
-            />
-            {errors.url && <Text style={styles.fieldError}>{errors.url.message}</Text>}
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Description du poste</Text>
-            <Controller
-              control={control}
-              name="description"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
-                  style={[styles.textArea, errors.description && styles.inputError]}
-                  placeholder="Collez ici le descriptif pour la future analyse automatique..."
-                  placeholderTextColor="#94A3B8"
-                  multiline
-                  numberOfLines={5}
-                  textAlignVertical="top"
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  value={value || ''}
-                  editable={!isCreating}
-                />
-              )}
-            />
-            {errors.description && (
-              <Text style={styles.fieldError}>{errors.description.message}</Text>
-            )}
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Notes personnelles</Text>
-            <Controller
-              control={control}
-              name="notes"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
-                  style={[styles.textArea, errors.notes && styles.inputError]}
-                  placeholder="Remarques, contacts ou points d'attention..."
-                  placeholderTextColor="#94A3B8"
-                  multiline
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  value={value || ''}
-                  editable={!isCreating}
-                />
-              )}
-            />
-            {errors.notes && <Text style={styles.fieldError}>{errors.notes.message}</Text>}
-          </View>
-
-          <Pressable
-            style={[styles.submitButton, isCreating && styles.buttonDisabled]}
-            disabled={isCreating}
-            onPress={() => handleSubmit(onSubmit)()}>
-            {isCreating ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitButtonText}>Enregistrer l’offre</Text>
-            )}
-          </Pressable>
+    <ScreenContainer keyboardAvoiding edges={['left', 'right']} contentContainerStyle={styles.content}>
+      {errorMessage ? (
+        <View style={styles.errorBanner}>
+          <Ionicons name="alert-circle" size={18} color={colors.semantic.errorText} />
+          <Text style={styles.errorText}>{errorMessage}</Text>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      ) : null}
+
+      <AppCard style={styles.formCard}>
+        <Controller
+          control={control}
+          name="title"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Titre du poste *"
+              placeholder="ex. Développeur Full Stack React Native"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value}
+              editable={!isCreating}
+              error={errors.title?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="company"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Entreprise *"
+              placeholder="ex. TechCorp Solutions"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value}
+              editable={!isCreating}
+              error={errors.company?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="location"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Localisation"
+              placeholder="ex. Paris, France / Télétravail"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              editable={!isCreating}
+              error={errors.location?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="url"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Lien de l’offre"
+              placeholder="https://..."
+              keyboardType="url"
+              autoCapitalize="none"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              editable={!isCreating}
+              error={errors.url?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="description"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Description du poste"
+              placeholder="Compétences requises, missions..."
+              multiline
+              numberOfLines={5}
+              textAlignVertical="top"
+              style={styles.textArea}
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              editable={!isCreating}
+              error={errors.description?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="notes"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Notes personnelles"
+              placeholder="Contacts, salaire estimé, impressions..."
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+              style={styles.notesArea}
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              editable={!isCreating}
+              error={errors.notes?.message}
+            />
+          )}
+        />
+
+        <PrimaryButton
+          title="Enregistrer l’offre"
+          onPress={() => handleSubmit(onSubmit)()}
+          loading={isCreating}
+          style={styles.submitBtn}
+        />
+      </AppCard>
+    </ScreenContainer>
   );
 }
 
-// This stylesheet defines styles for the job offer creation screen.
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+  content: {
+    gap: spacing.lg,
   },
   errorBanner: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#F87171',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.semantic.errorBg,
     borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 16,
+    borderColor: colors.semantic.errorBorder,
+    borderRadius: radii.md,
+    padding: spacing.md,
   },
   errorText: {
-    color: '#B91C1C',
-    fontSize: 14,
+    flex: 1,
+    ...typography.caption,
+    color: colors.semantic.errorText,
+    fontWeight: '500',
   },
   formCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  formGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#0F172A',
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 48,
-    fontSize: 14,
-    color: '#0F172A',
+    gap: spacing.md,
   },
   textArea: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: '#0F172A',
+    minHeight: 110,
+  },
+  notesArea: {
     minHeight: 80,
   },
-  inputError: {
-    borderColor: '#EF4444',
-  },
-  fieldError: {
-    color: '#DC2626',
-    fontSize: 12,
-    marginTop: 4,
-  },
-  submitButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  submitButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
+  submitBtn: {
+    marginTop: spacing.xs,
   },
 });

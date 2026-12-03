@@ -1,29 +1,30 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Ionicons } from '@expo/vector-icons';
 import { Link, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import {
+  AppCard,
+  FormInput,
+  PrimaryButton,
+  ScreenContainer,
+  SecondaryButton,
+} from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { RegisterFormData, registerSchema } from '@/lib/validations/auth';
+import { colors, radii, spacing, typography } from '@/theme/tokens';
 
-// This component provides the registration screen and email confirmation state.
+// Provides the registration screen and email confirmation state.
 export default function RegisterScreen() {
   const router = useRouter();
   const [authError, setAuthError] = useState<string | null>(null);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState<number>(0);
   const [resendSuccess, setResendSuccess] = useState<boolean>(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const {
     control,
@@ -38,7 +39,7 @@ export default function RegisterScreen() {
     },
   });
 
-  // This effect counts down the cooldown timer for the resend button.
+  // Counts down the cooldown timer for the resend button.
   useEffect(() => {
     if (resendCooldown <= 0) {
       return;
@@ -49,7 +50,7 @@ export default function RegisterScreen() {
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
-  // This function registers a new candidate user through supabase auth.
+  // Registers a new candidate user through supabase auth.
   const onSubmit = async (values: RegisterFormData) => {
     try {
       setAuthError(null);
@@ -82,7 +83,7 @@ export default function RegisterScreen() {
     }
   };
 
-  // This function requests a fresh confirmation email if the previous one expired.
+  // Requests a fresh confirmation email if the previous one expired.
   const handleResend = async () => {
     if (!registeredEmail || resendCooldown > 0) {
       return;
@@ -106,352 +107,308 @@ export default function RegisterScreen() {
     }
   };
 
-  // This condition renders the confirmation prompt when registration succeeds.
   if (registeredEmail) {
     return (
-      <View style={styles.confirmContainer}>
-        <View style={styles.card}>
-          <Text style={styles.brandTitle}>JobPilot AI</Text>
-          <Text style={styles.screenTitle}>Vérifiez votre boîte e-mail</Text>
-          <Text style={styles.confirmDescription}>
-            Un e-mail de confirmation a été envoyé à l’adresse :
-          </Text>
-          <Text style={styles.highlightEmail}>{registeredEmail}</Text>
-          <Text style={styles.confirmHint}>
-            Cliquez sur le lien contenu dans le message pour activer votre compte et accéder à vos offres.
-          </Text>
+      <ScreenContainer contentContainerStyle={styles.scrollContent}>
+        <AppCard style={styles.card}>
+          <View style={styles.confirmHeader}>
+            <View style={styles.confirmIcon}>
+              <Ionicons name="mail-unread-outline" size={28} color={colors.brand.primary} />
+            </View>
+            <Text style={styles.screenTitle}>Vérifiez votre boîte e-mail</Text>
+            <Text style={styles.confirmDescription}>
+              Un e-mail de confirmation a été envoyé à l’adresse :
+            </Text>
+            <Text style={styles.highlightEmail}>{registeredEmail}</Text>
+            <Text style={styles.confirmHint}>
+              Cliquez sur le lien contenu dans le message pour activer votre compte et accéder à vos offres.
+            </Text>
+          </View>
 
-          {resendSuccess && (
+          {resendSuccess ? (
             <View style={styles.successBanner}>
+              <Ionicons name="checkmark-circle" size={18} color={colors.semantic.successText} />
               <Text style={styles.successBannerText}>
                 Un nouvel e-mail de confirmation vient de vous être envoyé.
               </Text>
             </View>
-          )}
+          ) : null}
 
-          {authError && (
+          {authError ? (
             <View style={styles.errorBanner}>
+              <Ionicons name="alert-circle" size={18} color={colors.semantic.errorText} />
               <Text style={styles.errorBannerText}>{authError}</Text>
             </View>
-          )}
+          ) : null}
 
-          <Pressable
-            style={[styles.resendButton, resendCooldown > 0 && styles.buttonDisabled]}
-            disabled={resendCooldown > 0}
-            onPress={handleResend}>
-            <Text style={styles.resendButtonText}>
-              {resendCooldown > 0
+          <PrimaryButton
+            title={
+              resendCooldown > 0
                 ? `Renvoyer l’e-mail (${resendCooldown}s)`
-                : 'Renvoyer l’e-mail de confirmation'}
-            </Text>
-          </Pressable>
+                : 'Renvoyer l’e-mail de confirmation'
+            }
+            disabled={resendCooldown > 0}
+            onPress={handleResend}
+          />
 
           <Link href="/(auth)/login" asChild>
-            <Pressable style={styles.backToLoginButton}>
-              <Text style={styles.backToLoginText}>Retour à la connexion</Text>
-            </Pressable>
+            <SecondaryButton title="Retour à la connexion" onPress={() => {}} />
           </Link>
-        </View>
-      </View>
+        </AppCard>
+      </ScreenContainer>
     );
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.keyboardView}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <View style={styles.card}>
-          <View style={styles.header}>
-            <Text style={styles.brandTitle}>JobPilot AI</Text>
-            <Text style={styles.screenTitle}>Créer un compte</Text>
-            <Text style={styles.subtitle}>Rejoignez la plateforme et pilotez vos candidatures</Text>
-          </View>
-
-          {authError && (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorBannerText}>{authError}</Text>
-            </View>
-          )}
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Adresse e-mail</Text>
-            <Controller
-              control={control}
-              name="email"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
-                  style={[styles.input, errors.email && styles.inputError]}
-                  placeholder="nom@exemple.fr"
-                  placeholderTextColor="#94A3B8"
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  autoComplete="email"
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  value={value}
-                  editable={!isSubmitting}
-                />
-              )}
-            />
-            {errors.email && <Text style={styles.fieldError}>{errors.email.message}</Text>}
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Mot de passe</Text>
-            <Controller
-              control={control}
-              name="password"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
-                  style={[styles.input, errors.password && styles.inputError]}
-                  placeholder="Minimum 8 caractères"
-                  placeholderTextColor="#94A3B8"
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoComplete="new-password"
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  value={value}
-                  editable={!isSubmitting}
-                />
-              )}
-            />
-            {errors.password && <Text style={styles.fieldError}>{errors.password.message}</Text>}
-            <Text style={styles.hintText}>
-              Au moins 8 caractères avec 1 majuscule, 1 minuscule et 1 chiffre.
-            </Text>
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Confirmer le mot de passe</Text>
-            <Controller
-              control={control}
-              name="confirmPassword"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
-                  style={[styles.input, errors.confirmPassword && styles.inputError]}
-                  placeholder="Répétez votre mot de passe"
-                  placeholderTextColor="#94A3B8"
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoComplete="new-password"
-                  onBlur={onBlur}
-                  onChangeText={onChange}
-                  value={value}
-                  editable={!isSubmitting}
-                />
-              )}
-            />
-            {errors.confirmPassword && (
-              <Text style={styles.fieldError}>{errors.confirmPassword.message}</Text>
-            )}
-          </View>
-
-          <Pressable
-            style={[styles.submitButton, isSubmitting && styles.buttonDisabled]}
-            onPress={() => handleSubmit(onSubmit)()}
-            disabled={isSubmitting}>
-            {isSubmitting ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitButtonText}>S’inscrire</Text>
-            )}
-          </Pressable>
-
-          <View style={styles.footerRow}>
-            <Text style={styles.footerText}>Vous avez déjà un compte ? </Text>
-            <Link href="/(auth)/login" asChild>
-              <Pressable hitSlop={8}>
-                <Text style={styles.signInLink}>Se connecter</Text>
-              </Pressable>
-            </Link>
-          </View>
+    <ScreenContainer keyboardAvoiding contentContainerStyle={styles.scrollContent}>
+      <View style={styles.brandHeader}>
+        <View style={styles.emblem}>
+          <Ionicons name="briefcase" size={28} color={colors.neutral.textInverse} />
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <Text style={styles.brandTitle}>JobPilot AI</Text>
+        <Text style={styles.brandSubtitle}>
+          Votre copilote carrière intelligent
+        </Text>
+      </View>
+
+      <AppCard style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.screenTitle}>Créer un compte</Text>
+          <Text style={styles.subtitle}>
+            Centralisez vos candidatures et préparez vos entretiens
+          </Text>
+        </View>
+
+        {authError ? (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle" size={18} color={colors.semantic.errorText} />
+            <Text style={styles.errorBannerText}>{authError}</Text>
+          </View>
+        ) : null}
+
+        <Controller
+          control={control}
+          name="email"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Adresse e-mail"
+              placeholder="nom@exemple.fr"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoComplete="email"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value}
+              editable={!isSubmitting}
+              error={errors.email?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="password"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Mot de passe"
+              placeholder="••••••••"
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value}
+              editable={!isSubmitting}
+              error={errors.password?.message}
+              rightAccessory={
+                <Pressable
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showPassword
+                      ? 'Masquer le mot de passe'
+                      : 'Afficher le mot de passe'
+                  }
+                >
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color={colors.neutral.textMuted}
+                  />
+                </Pressable>
+              }
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="confirmPassword"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Confirmer le mot de passe"
+              placeholder="••••••••"
+              secureTextEntry={!showConfirmPassword}
+              autoCapitalize="none"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value}
+              editable={!isSubmitting}
+              error={errors.confirmPassword?.message}
+              rightAccessory={
+                <Pressable
+                  onPress={() => setShowConfirmPassword((prev) => !prev)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showConfirmPassword
+                      ? 'Masquer la confirmation'
+                      : 'Afficher la confirmation'
+                  }
+                >
+                  <Ionicons
+                    name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color={colors.neutral.textMuted}
+                  />
+                </Pressable>
+              }
+            />
+          )}
+        />
+
+        <PrimaryButton
+          title="S’inscrire"
+          onPress={() => handleSubmit(onSubmit)()}
+          loading={isSubmitting}
+          style={styles.submitButton}
+        />
+
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>Déjà inscrit ?</Text>
+          <Link href="/(auth)/login" asChild>
+            <Pressable hitSlop={8}>
+              <Text style={styles.footerLink}>Se connecter</Text>
+            </Pressable>
+          </Link>
+        </View>
+      </AppCard>
+    </ScreenContainer>
   );
 }
 
-// This stylesheet defines styles for the registration flow and confirmation banner.
 const styles = StyleSheet.create({
-  keyboardView: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 20,
+    paddingVertical: spacing.xxl,
   },
-  confirmContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 20,
-    backgroundColor: '#F8FAFC',
-  },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  header: {
-    marginBottom: 20,
+  brandHeader: {
     alignItems: 'center',
+    marginBottom: spacing.xl,
+  },
+  emblem: {
+    width: 56,
+    height: 56,
+    borderRadius: radii.lg,
+    backgroundColor: colors.brand.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
   },
   brandTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#2563EB',
-    marginBottom: 6,
-    textAlign: 'center',
+    ...typography.display,
+    color: colors.brand.primary,
+  },
+  brandSubtitle: {
+    ...typography.caption,
+    marginTop: spacing.xs,
+  },
+  card: {
+    gap: spacing.lg,
+  },
+  cardHeader: {
+    gap: spacing.xs,
   },
   screenTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginBottom: 4,
-    textAlign: 'center',
+    ...typography.h1,
   },
   subtitle: {
-    fontSize: 14,
-    color: '#475569',
-    textAlign: 'center',
+    ...typography.caption,
+  },
+  confirmHeader: {
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  confirmIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: radii.full,
+    backgroundColor: colors.brand.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   confirmDescription: {
-    fontSize: 15,
-    color: '#0F172A',
-    marginTop: 12,
+    ...typography.body,
+    color: colors.neutral.textSecondary,
     textAlign: 'center',
   },
   highlightEmail: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#2563EB',
-    marginVertical: 8,
+    ...typography.bodyMedium,
+    color: colors.brand.primary,
     textAlign: 'center',
   },
   confirmHint: {
-    fontSize: 13,
-    color: '#64748B',
-    lineHeight: 18,
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  successBanner: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#34D399',
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 16,
-  },
-  successBannerText: {
-    color: '#065F46',
-    fontSize: 13,
+    ...typography.caption,
     textAlign: 'center',
   },
   errorBanner: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#F87171',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.semantic.errorBg,
     borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 16,
+    borderColor: colors.semantic.errorBorder,
+    borderRadius: radii.md,
+    padding: spacing.md,
   },
   errorBannerText: {
-    color: '#B91C1C',
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  formGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 14,
+    flex: 1,
+    fontSize: 13,
+    color: colors.semantic.errorText,
     fontWeight: '500',
-    color: '#0F172A',
-    marginBottom: 8,
   },
-  input: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.semantic.successBg,
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 48,
-    fontSize: 15,
-    color: '#0F172A',
+    borderColor: colors.semantic.successBorder,
+    borderRadius: radii.md,
+    padding: spacing.md,
   },
-  inputError: {
-    borderColor: '#EF4444',
-  },
-  fieldError: {
-    color: '#DC2626',
-    fontSize: 12,
-    marginTop: 6,
-  },
-  hintText: {
-    color: '#64748B',
-    fontSize: 12,
-    marginTop: 6,
+  successBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.semantic.successText,
+    fontWeight: '500',
   },
   submitButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  resendButton: {
-    backgroundColor: '#0284C7',
-    borderRadius: 10,
-    paddingVertical: 13,
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  resendButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  backToLoginButton: {
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  backToLoginText: {
-    color: '#64748B',
-    fontSize: 14,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  submitButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
+    marginTop: spacing.xs,
   },
   footerRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 20,
+    gap: spacing.xs,
   },
   footerText: {
-    fontSize: 14,
-    color: '#64748B',
+    ...typography.caption,
   },
-  signInLink: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#2563EB',
+  footerLink: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.brand.primary,
   },
 });

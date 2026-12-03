@@ -1,28 +1,34 @@
 import { Ionicons } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
-import { useForm, Controller, useWatch } from 'react-hook-form';
+import { useCallback, useEffect, useState } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import {
-  ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
+import {
+  AppCard,
+  ErrorRetryCard,
+  FormInput,
+  PrimaryButton,
+  ScreenContainer,
+  SecondaryButton,
+  SkeletonCard,
+  StatusBadge,
+} from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useUserCv } from '@/hooks/useCv';
 import { supabase } from '@/lib/supabase';
 import { ProfileFormData, profileSchema } from '@/lib/validations/auth';
+import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/theme/tokens';
 import { Profile } from '@/types/database';
 
-// This component provides the candidate profile screen with editing and logout capabilities.
+// Provides the candidate profile screen with editing, quick navigation, and logout capabilities.
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, signOut, refreshProfile } = useAuth();
@@ -52,10 +58,11 @@ export default function ProfileScreen() {
     },
   });
 
+  const currentDisplayName = useWatch({ control, name: 'display_name' });
   const currentRole = useWatch({ control, name: 'target_role' });
   const currentSkills = useWatch({ control, name: 'skills' });
 
-  // This function fetches profile details from the database for the active user.
+  // Fetches profile details from the database for the active user.
   const fetchProfileDetails = useCallback(async () => {
     if (!user?.id) {
       setLoading(false);
@@ -107,20 +114,19 @@ export default function ProfileScreen() {
         });
       }
     } catch (err) {
-      console.error('Error fetching profile', err);
-      setLoadError('Une erreur inattendue est survenue.');
+      console.error('Failed to load profile', err);
+      setLoadError('Erreur lors de la récupération du profil.');
     } finally {
       setLoading(false);
     }
   }, [user, reset]);
 
-  // This effect loads profile data when the screen mounts.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchProfileDetails();
+    void fetchProfileDetails();
   }, [fetchProfileDetails]);
 
-  // This function persists candidate profile updates to the database.
+  // Saves updated profile fields to supabase.
   const onSubmit = async (values: ProfileFormData) => {
     if (!user?.id) {
       return;
@@ -129,44 +135,46 @@ export default function ProfileScreen() {
       setSaveSuccess(false);
       setSaveError(null);
 
-      const parsedSkills = values.skills
-        .split(',')
-        .map((skill) => skill.trim())
-        .filter((skill) => skill.length > 0);
+      const skillsArray = values.skills
+        ? values.skills
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+        : [];
 
       const { error } = await supabase
         .from('profiles')
         .upsert({
           id: user.id,
-          display_name: values.display_name,
-          target_role: values.target_role,
-          location: values.location,
-          skills: parsedSkills,
-          experience_level: values.experience_level,
+          display_name: values.display_name || null,
+          target_role: values.target_role || null,
+          location: values.location || null,
+          skills: skillsArray,
+          experience_level: values.experience_level || null,
           education_summary: values.education_summary || null,
           experience_summary: values.experience_summary || null,
           updated_at: new Date().toISOString(),
         });
 
       if (error) {
-        setSaveError('Impossible d’enregistrer le profil. Veuillez réessayer.');
+        setSaveError('Impossible d’enregistrer les modifications.');
         return;
       }
 
-      setSaveSuccess(true);
       await refreshProfile();
-      setTimeout(() => setSaveSuccess(false), 4000);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
-      console.error('Profile update failed', err);
-      setSaveError('Une erreur inattendue est survenue lors de l’enregistrement.');
+      console.error('Save profile error', err);
+      setSaveError('Une erreur inattendue est survenue.');
     }
   };
 
-  // This function signs out the candidate and navigates to the login screen.
-  const handleLogout = async () => {
+  // Prompts for confirmation before signing out.
+  const handleSignOut = () => {
     Alert.alert(
       'Déconnexion',
-      'Êtes-vous sûr de vouloir vous déconnecter ?',
+      'Voulez-vous vraiment vous déconnecter ?',
       [
         { text: 'Annuler', style: 'cancel' },
         {
@@ -178,8 +186,7 @@ export default function ProfileScreen() {
               await signOut();
               router.replace('/(auth)/login');
             } catch (err) {
-              console.error('Logout error', err);
-            } finally {
+              console.error('Sign out error', err);
               setIsLoggingOut(false);
             }
           },
@@ -188,614 +195,387 @@ export default function ProfileScreen() {
     );
   };
 
-  const isIncomplete = !currentRole || !currentSkills;
+  if (loading) {
+    return (
+      <ScreenContainer edges={['left', 'right']} contentContainerStyle={styles.content}>
+        <SkeletonCard />
+        <SkeletonCard />
+      </ScreenContainer>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <ScreenContainer edges={['left', 'right']} contentContainerStyle={styles.content}>
+        <ErrorRetryCard
+          message={loadError}
+          onRetry={() => {
+            void fetchProfileDetails();
+          }}
+        />
+      </ScreenContainer>
+    );
+  }
+
+  const initials = (currentDisplayName || user?.email || 'C').trim().charAt(0).toUpperCase();
+  const parsedSkills = currentSkills
+    ? currentSkills
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    : [];
 
   return (
-    <KeyboardAvoidingView
-      style={styles.keyboardView}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {loading ? (
-          <View style={styles.stateCard}>
-            <ActivityIndicator size="large" color="#2563EB" />
-            <Text style={styles.loadingText}>Chargement de votre profil...</Text>
+    <ScreenContainer keyboardAvoiding edges={['left', 'right']} contentContainerStyle={styles.content}>
+      <AppCard style={styles.headerCard}>
+        <View style={styles.avatarRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initials}</Text>
           </View>
-        ) : loadError ? (
-          <View style={styles.stateCard}>
-            <Text style={styles.errorTitle}>Erreur de chargement</Text>
-            <Text style={styles.errorDescription}>{loadError}</Text>
-            <Pressable style={styles.retryButton} onPress={fetchProfileDetails}>
-              <Text style={styles.retryButtonText}>Réessayer</Text>
-            </Pressable>
+          <View style={styles.headerMeta}>
+            <Text style={styles.displayName} numberOfLines={1}>
+              {currentDisplayName || user?.email?.split('@')[0] || 'Candidat'}
+            </Text>
+            <Text style={styles.emailText} numberOfLines={1}>
+              {user?.email}
+            </Text>
+            {currentRole ? (
+              <Text style={styles.roleText} numberOfLines={1}>
+                {currentRole}
+              </Text>
+            ) : null}
           </View>
-        ) : (
-          <>
-            {isIncomplete && (
-              <View style={styles.warningBanner}>
-                <Text style={styles.warningTitle}>Profil incomplet</Text>
-                <Text style={styles.warningText}>
-                  Remplissez au minimum votre titre recherché et vos compétences pour débloquer les
-                  recommandations personnalisées d’offres d’emploi.
-                </Text>
-              </View>
-            )}
-
-            {saveSuccess && (
-              <View style={styles.successBanner}>
-                <Text style={styles.successBannerText}>Profil mis à jour avec succès.</Text>
-              </View>
-            )}
-
-            {saveError && (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorBannerText}>{saveError}</Text>
-              </View>
-            )}
-
-            <Pressable style={styles.cvCard} onPress={() => router.push('/cv' as never)}>
-              <View style={styles.cvCardLeft}>
-                <View style={styles.cvIconBox}>
-                  <Ionicons name="document-text" size={24} color="#2563EB" />
-                </View>
-                <View style={styles.cvInfo}>
-                  <Text style={styles.cvCardTitle}>Gérer mon CV (PDF)</Text>
-                  <Text style={styles.cvCardSubtitle} numberOfLines={1}>
-                    {userCv ? userCv.file_name : 'Format PDF • Max 5 Mo • Privé'}
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.cvCardRight}>
-                {userCv ? (
-                  <View style={styles.cvBadgeImported}>
-                    <Text style={styles.cvBadgeImportedText}>CV importé</Text>
-                  </View>
-                ) : (
-                  <View style={styles.cvBadgeEmpty}>
-                    <Text style={styles.cvBadgeEmptyText}>Aucun CV</Text>
-                  </View>
-                )}
-                <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-              </View>
-            </Pressable>
-
-            <Pressable style={styles.settingsCard} onPress={() => router.push('/settings' as never)}>
-              <View style={styles.settingsCardLeft}>
-                <View style={styles.settingsIconBox}>
-                  <Ionicons name="shield-checkmark" size={24} color="#0D9488" />
-                </View>
-                <View style={styles.settingsInfo}>
-                  <Text style={styles.settingsCardTitle}>Paramètres et confidentialité</Text>
-                  <Text style={styles.settingsCardSubtitle}>
-                    Protection des données, gestion du CV et compte
-                  </Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-            </Pressable>
-
-            <View style={styles.formCard}>
-              <Text style={styles.sectionTitle}>Informations principales</Text>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Nom affiché</Text>
-                <Controller
-                  control={control}
-                  name="display_name"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <TextInput
-                      style={[styles.input, errors.display_name && styles.inputError]}
-                      placeholder="ex. Jean Dupont"
-                      placeholderTextColor="#94A3B8"
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value}
-                      editable={!isSubmitting}
-                    />
-                  )}
-                />
-                {errors.display_name && (
-                  <Text style={styles.fieldError}>{errors.display_name.message}</Text>
-                )}
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Titre recherché</Text>
-                <Controller
-                  control={control}
-                  name="target_role"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <TextInput
-                      style={[styles.input, errors.target_role && styles.inputError]}
-                      placeholder="ex. Développeur React Native Senior"
-                      placeholderTextColor="#94A3B8"
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value}
-                      editable={!isSubmitting}
-                    />
-                  )}
-                />
-                {errors.target_role && (
-                  <Text style={styles.fieldError}>{errors.target_role.message}</Text>
-                )}
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Localisation</Text>
-                <Controller
-                  control={control}
-                  name="location"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <TextInput
-                      style={[styles.input, errors.location && styles.inputError]}
-                      placeholder="ex. Paris, France (Télétravail accepté)"
-                      placeholderTextColor="#94A3B8"
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value}
-                      editable={!isSubmitting}
-                    />
-                  )}
-                />
-                {errors.location && (
-                  <Text style={styles.fieldError}>{errors.location.message}</Text>
-                )}
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Niveau d’expérience</Text>
-                <Controller
-                  control={control}
-                  name="experience_level"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <TextInput
-                      style={[styles.input, errors.experience_level && styles.inputError]}
-                      placeholder="ex. Débutant, Intermédiaire, Senior, Expert"
-                      placeholderTextColor="#94A3B8"
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value}
-                      editable={!isSubmitting}
-                    />
-                  )}
-                />
-                {errors.experience_level && (
-                  <Text style={styles.fieldError}>{errors.experience_level.message}</Text>
-                )}
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Compétences (séparées par des virgules)</Text>
-                <Controller
-                  control={control}
-                  name="skills"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <TextInput
-                      style={[styles.input, errors.skills && styles.inputError]}
-                      placeholder="ex. TypeScript, React Native, Supabase, Node.js"
-                      placeholderTextColor="#94A3B8"
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value}
-                      editable={!isSubmitting}
-                    />
-                  )}
-                />
-                {errors.skills && <Text style={styles.fieldError}>{errors.skills.message}</Text>}
-              </View>
-
-              <Text style={styles.sectionTitle}>Parcours et expérience</Text>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Formation</Text>
-                <Controller
-                  control={control}
-                  name="education_summary"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <TextInput
-                      style={[styles.textArea, errors.education_summary && styles.inputError]}
-                      placeholder="Diplômes, certifications ou formations suivies..."
-                      placeholderTextColor="#94A3B8"
-                      multiline
-                      numberOfLines={3}
-                      textAlignVertical="top"
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value || ''}
-                      editable={!isSubmitting}
-                    />
-                  )}
-                />
-                {errors.education_summary && (
-                  <Text style={styles.fieldError}>{errors.education_summary.message}</Text>
-                )}
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Expérience professionnelle</Text>
-                <Controller
-                  control={control}
-                  name="experience_summary"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <TextInput
-                      style={[styles.textArea, errors.experience_summary && styles.inputError]}
-                      placeholder="Résumé de vos postes précédents et réalisations marquantes..."
-                      placeholderTextColor="#94A3B8"
-                      multiline
-                      numberOfLines={4}
-                      textAlignVertical="top"
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value || ''}
-                      editable={!isSubmitting}
-                    />
-                  )}
-                />
-                {errors.experience_summary && (
-                  <Text style={styles.fieldError}>{errors.experience_summary.message}</Text>
-                )}
-              </View>
-
-              <Pressable
-                style={[styles.saveButton, isSubmitting && styles.buttonDisabled]}
-                onPress={() => handleSubmit(onSubmit)()}
-                disabled={isSubmitting}>
-                {isSubmitting ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.saveButtonText}>Enregistrer mon profil</Text>
-                )}
-              </Pressable>
-            </View>
-          </>
-        )}
-
-        <View style={styles.accountCard}>
-          <Text style={styles.accountTitle}>Compte connecté</Text>
-          <Text style={styles.accountEmail}>{user?.email || 'Non renseigné'}</Text>
-
-          <Pressable
-            style={[styles.logoutButton, isLoggingOut && styles.buttonDisabled]}
-            onPress={handleLogout}
-            disabled={isLoggingOut}>
-            {isLoggingOut ? (
-              <ActivityIndicator color="#DC2626" />
-            ) : (
-              <Text style={styles.logoutButtonText}>Se déconnecter</Text>
-            )}
-          </Pressable>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+
+        {parsedSkills.length > 0 ? (
+          <View style={styles.skillsRow}>
+            {parsedSkills.slice(0, 6).map((skill, idx) => (
+              <View key={idx} style={styles.skillChip}>
+                <Text style={styles.skillChipText}>{skill}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </AppCard>
+
+      <AppCard padded={false} style={styles.navCard}>
+        <Pressable
+          style={({ pressed }) => [styles.navRow, pressed && styles.pressedRow]}
+          onPress={() => router.push('/cv')}
+        >
+          <View style={styles.navIconBox}>
+            <Ionicons name="document-text-outline" size={20} color={colors.brand.primary} />
+          </View>
+          <View style={styles.navTextCol}>
+            <Text style={styles.navTitle}>Gérer mon CV (PDF)</Text>
+            <Text style={styles.navSub} numberOfLines={1}>
+              {userCv ? userCv.file_name : 'Aucun CV importé'}
+            </Text>
+          </View>
+          <StatusBadge
+            variant={userCv ? 'offer' : 'neutral'}
+            label={userCv ? 'Importé' : 'Manquant'}
+          />
+          <Ionicons name="chevron-forward" size={18} color={colors.neutral.textMuted} />
+        </Pressable>
+
+        <View style={styles.divider} />
+
+        <Pressable
+          style={({ pressed }) => [styles.navRow, pressed && styles.pressedRow]}
+          onPress={() => router.push('/settings')}
+        >
+          <View style={styles.navIconBox}>
+            <Ionicons name="settings-outline" size={20} color={colors.brand.primary} />
+          </View>
+          <View style={styles.navTextCol}>
+            <Text style={styles.navTitle}>Paramètres et confidentialité</Text>
+            <Text style={styles.navSub}>Données personnelles et suppression du compte</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.neutral.textMuted} />
+        </Pressable>
+      </AppCard>
+
+      <AppCard style={styles.formCard}>
+        <Text style={styles.sectionTitle}>Informations du profil</Text>
+
+        {saveError ? (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle" size={18} color={colors.semantic.errorText} />
+            <Text style={styles.errorBannerText}>{saveError}</Text>
+          </View>
+        ) : null}
+
+        {saveSuccess ? (
+          <View style={styles.successBanner}>
+            <Ionicons name="checkmark-circle" size={18} color={colors.semantic.successText} />
+            <Text style={styles.successBannerText}>Profil mis à jour avec succès.</Text>
+          </View>
+        ) : null}
+
+        <Controller
+          control={control}
+          name="display_name"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Nom complet"
+              placeholder="ex. Alex Martin"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              error={errors.display_name?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="target_role"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Poste recherché"
+              placeholder="ex. Développeur Mobile React Native"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              error={errors.target_role?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="location"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Localisation"
+              placeholder="ex. Paris, Lyon / Télétravail"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              error={errors.location?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="experience_level"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Niveau d’expérience"
+              placeholder="ex. Junior (2 ans), Senior (5+ ans)"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              error={errors.experience_level?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="skills"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Compétences (séparées par des virgules)"
+              placeholder="ex. TypeScript, React Native, Supabase"
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              error={errors.skills?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="education_summary"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Formation"
+              placeholder="Diplômes, écoles, certifications..."
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+              style={styles.textArea}
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              error={errors.education_summary?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="experience_summary"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormInput
+              label="Résumé d’expérience"
+              placeholder="Expériences clés, projets marquants..."
+              multiline
+              numberOfLines={4}
+              textAlignVertical="top"
+              style={styles.textArea}
+              onBlur={onBlur}
+              onChangeText={onChange}
+              value={value || ''}
+              error={errors.experience_summary?.message}
+            />
+          )}
+        />
+
+        <PrimaryButton
+          title="Enregistrer le profil"
+          loading={isSubmitting}
+          onPress={() => handleSubmit(onSubmit)()}
+        />
+      </AppCard>
+
+      <SecondaryButton
+        title="Se déconnecter"
+        destructive
+        loading={isLoggingOut}
+        onPress={handleSignOut}
+        icon={<Ionicons name="log-out-outline" size={18} color={colors.semantic.errorText} />}
+      />
+    </ScreenContainer>
   );
 }
 
-// This stylesheet defines display parameters for the profile editor interface.
 const styles = StyleSheet.create({
-  keyboardView: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+  content: {
+    gap: spacing.md,
   },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+  headerCard: {
+    gap: spacing.md,
   },
-  stateCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 32,
+  avatarRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 20,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    gap: spacing.md,
   },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#64748B',
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: radii.full,
+    backgroundColor: colors.brand.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#DC2626',
-    marginBottom: 8,
+  avatarText: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.neutral.textInverse,
   },
-  errorDescription: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
-    marginBottom: 16,
+  headerMeta: {
+    flex: 1,
+    gap: 2,
   },
-  retryButton: {
-    backgroundColor: '#2563EB',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
+  displayName: {
+    ...typography.h2,
   },
-  retryButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 14,
+  emailText: {
+    ...typography.caption,
   },
-  warningBanner: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#F59E0B',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 16,
-  },
-  warningTitle: {
-    color: '#92400E',
-    fontWeight: '600',
-    fontSize: 14,
-    marginBottom: 4,
-  },
-  warningText: {
-    color: '#B45309',
+  roleText: {
     fontSize: 13,
-    lineHeight: 18,
+    fontWeight: '600',
+    color: colors.brand.primary,
   },
-  successBanner: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#34D399',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 16,
+  skillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
   },
-  successBannerText: {
-    color: '#065F46',
-    fontSize: 14,
-    textAlign: 'center',
+  skillChip: {
+    backgroundColor: colors.brand.primaryLight,
+    borderRadius: radii.full,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
-  errorBanner: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#F87171',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 16,
+  skillChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.brand.primary,
   },
-  errorBannerText: {
-    color: '#B91C1C',
-    fontSize: 14,
-    lineHeight: 20,
+  navCard: {
+    overflow: 'hidden',
+  },
+  navRow: {
+    minHeight: TOUCH_TARGET_MIN + 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    gap: spacing.md,
+  },
+  pressedRow: {
+    backgroundColor: colors.neutral.surfaceMuted,
+  },
+  navIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.md,
+    backgroundColor: colors.brand.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  navTitle: {
+    ...typography.bodyMedium,
+  },
+  navSub: {
+    ...typography.caption,
+    fontSize: 12,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.neutral.border,
   },
   formCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 20,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    gap: spacing.md,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#2563EB',
-    marginBottom: 16,
-    marginTop: 8,
+    ...typography.h2,
   },
-  formGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#0F172A',
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.semantic.errorBg,
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 48,
-    fontSize: 14,
-    color: '#0F172A',
+    borderColor: colors.semantic.errorBorder,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.semantic.errorText,
+    fontWeight: '500',
+  },
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.semantic.successBg,
+    borderWidth: 1,
+    borderColor: colors.semantic.successBorder,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  successBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.semantic.successText,
+    fontWeight: '500',
   },
   textArea: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: '#0F172A',
-    minHeight: 80,
-  },
-  inputError: {
-    borderColor: '#EF4444',
-  },
-  fieldError: {
-    color: '#DC2626',
-    fontSize: 12,
-    marginTop: 4,
-  },
-  saveButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  saveButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  accountCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  cvCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
-    marginBottom: 10,
-  },
-  settingsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
-    marginBottom: 14,
-  },
-  settingsCardLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-    marginRight: 10,
-  },
-  settingsIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#F0FDFA',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  settingsInfo: {
-    flex: 1,
-  },
-  settingsCardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  settingsCardSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  cvCardLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-    marginRight: 10,
-  },
-  cvIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cvInfo: {
-    flex: 1,
-  },
-  cvCardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  cvCardSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  cvCardRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cvBadgeImported: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  cvBadgeImportedText: {
-    color: '#059669',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  cvBadgeEmpty: {
-    backgroundColor: '#F1F5F9',
-    borderColor: '#E2E8F0',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  cvBadgeEmptyText: {
-    color: '#64748B',
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  accountTitle: {
-    fontSize: 14,
-    color: '#64748B',
-    marginBottom: 4,
-  },
-  accountEmail: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginBottom: 16,
-  },
-  logoutButton: {
-    borderColor: '#EF4444',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    width: '100%',
-    alignItems: 'center',
-  },
-  logoutButtonText: {
-    color: '#DC2626',
-    fontSize: 15,
-    fontWeight: '600',
+    minHeight: 84,
   },
 });

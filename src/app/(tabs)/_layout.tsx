@@ -1,27 +1,36 @@
 import { Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import React from 'react';
+import { colors } from '@/theme/tokens';
 
-// This layout configures the bottom tab bar with the four primary application sections.
+// Configures the bottom tab bar with the four primary application sections.
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: true,
         headerStyle: {
-          backgroundColor: '#FFFFFF',
+          backgroundColor: colors.neutral.surface,
         },
+        headerShadowVisible: false,
         headerTitleStyle: {
-          color: '#0F172A',
-          fontWeight: '600',
+          color: colors.neutral.textPrimary,
+          fontWeight: '700',
+          fontSize: 18,
         },
         tabBarStyle: {
-          backgroundColor: '#FFFFFF',
-          borderTopColor: '#E2E8F0',
+          backgroundColor: colors.neutral.surface,
+          borderTopColor: colors.neutral.border,
+          borderTopWidth: 1,
         },
-        tabBarActiveTintColor: '#2563EB',
-        tabBarInactiveTintColor: '#64748B',
-      }}>
+        tabBarActiveTintColor: colors.brand.primary,
+        tabBarInactiveTintColor: colors.neutral.textMuted,
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600',
+        },
+      }}
+    >
       <Tabs.Screen
         name="index"
         options={{

@@ -1,28 +1,38 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
+import {
+  AppCard,
+  ErrorRetryCard,
+  PrimaryButton,
+  ScreenContainer,
+  SecondaryButton,
+  SkeletonCard,
+  StatusBadge,
+  StatusBadgeVariant,
+} from '@/components/ui';
 import { useAiQuota, useGenerateInterviewPrep } from '@/hooks/useAiAssistant';
 import { useUserCv } from '@/hooks/useCv';
 import { useOffer } from '@/hooks/useOffers';
-import { InterviewPrepResult } from '@/types/database';
+import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/theme/tokens';
+import { InterviewPrepResult, InterviewQuestion } from '@/types/database';
 
-// This screen generates targeted interview preparation questions based on the job offer and candidate cv.
+const DIFFICULTY_VARIANT: Record<InterviewQuestion['difficulty'], StatusBadgeVariant> = {
+  Facile: 'offer',
+  Moyen: 'info',
+  Difficile: 'rejected',
+};
+
+// Generates targeted interview preparation questions based on the job offer and candidate cv.
 export default function AiInterviewScreen() {
   const router = useRouter();
   const searchParams = useLocalSearchParams<{ offerId?: string | string[] }>();
   const rawOfferId = searchParams.offerId;
   const offerId = Array.isArray(rawOfferId) ? rawOfferId[0] : rawOfferId;
 
-  // This effect logs a warning when the offer identifier parameter is missing.
+  // Logs a warning when the offer identifier parameter is missing.
   useEffect(() => {
     if (!offerId) {
       console.warn('AiInterviewScreen: missing offerId in route parameters');
@@ -42,7 +52,7 @@ export default function AiInterviewScreen() {
   const [filterCategory, setFilterCategory] = useState<'all' | 'RH' | 'Technique'>('all');
   const [expandedCards, setExpandedCards] = useState<Record<number, boolean>>({});
 
-  // This helper toggles the expansion state of a question card.
+  // Toggles the expansion state of a question card.
   const toggleCardExpansion = (index: number) => {
     setExpandedCards((prev) => ({
       ...prev,
@@ -50,7 +60,7 @@ export default function AiInterviewScreen() {
     }));
   };
 
-  // This helper toggles expansion for all question cards at once.
+  // Toggles expansion for all question cards at once.
   const handleToggleAllCards = (shouldExpand: boolean) => {
     if (!prepResult) return;
     const nextState: Record<number, boolean> = {};
@@ -60,7 +70,7 @@ export default function AiInterviewScreen() {
     setExpandedCards(nextState);
   };
 
-  // This function initiates the interview preparation generation workflow.
+  // Initiates the interview preparation generation workflow.
   const handleGenerateQuestions = async () => {
     if (!offerId || !consentAccepted) {
       return;
@@ -80,37 +90,38 @@ export default function AiInterviewScreen() {
     }
   };
 
-  // If the offer identifier is missing, render an informative error state.
   if (!offerId) {
     return (
-      <View style={styles.centerContainer}>
-        <Text style={styles.errorTitle}>Identifiant manquant</Text>
-        <Text style={styles.errorBody}>Aucun identifiant d’offre d’emploi n’a été fourni.</Text>
-        <Pressable style={styles.secondaryButton} onPress={() => router.back()}>
-          <Text style={styles.secondaryButtonText}>Retour</Text>
-        </Pressable>
-      </View>
+      <ScreenContainer edges={['left', 'right']} contentContainerStyle={styles.content}>
+        <ErrorRetryCard
+          title="Identifiant manquant"
+          message="Aucun identifiant d’offre d’emploi n’a été fourni."
+          retryLabel="Retour"
+          onRetry={() => router.back()}
+        />
+      </ScreenContainer>
     );
   }
 
   if (isOfferLoading || isCvLoading) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#2563EB" />
-        <Text style={styles.loadingText}>Chargement de l’offre...</Text>
-      </View>
+      <ScreenContainer edges={['left', 'right']} contentContainerStyle={styles.content}>
+        <SkeletonCard />
+        <SkeletonCard />
+      </ScreenContainer>
     );
   }
 
   if (!offer) {
     return (
-      <View style={styles.centerContainer}>
-        <Text style={styles.errorTitle}>Offre introuvable</Text>
-        <Text style={styles.errorBody}>L’offre demandée n’existe pas ou a été supprimée.</Text>
-        <Pressable style={styles.secondaryButton} onPress={() => router.back()}>
-          <Text style={styles.secondaryButtonText}>Retour</Text>
-        </Pressable>
-      </View>
+      <ScreenContainer edges={['left', 'right']} contentContainerStyle={styles.content}>
+        <ErrorRetryCard
+          title="Offre introuvable"
+          message="L’offre demandée n’existe pas ou a été supprimée."
+          retryLabel="Retour"
+          onRetry={() => router.back()}
+        />
+      </ScreenContainer>
     );
   }
 
@@ -118,607 +129,330 @@ export default function AiInterviewScreen() {
   const remainingQuota = quota?.interviewPrepRemaining ?? 5;
   const isQuotaExhausted = !isUnlimited && remainingQuota <= 0;
 
-  const hrQuestions = prepResult
-    ? (prepResult.hr_questions ?? prepResult.questions.filter((q) => q.category === 'RH'))
-    : [];
-  const techQuestions = prepResult
-    ? (prepResult.technical_questions ?? prepResult.questions.filter((q) => q.category === 'Technique'))
-    : [];
-
-  const questionsToRender = prepResult
-    ? filterCategory === 'RH'
-      ? hrQuestions
-      : filterCategory === 'Technique'
-      ? techQuestions
-      : prepResult.questions
-    : [];
+  const filteredQuestions = (prepResult?.questions || []).filter((q) =>
+    filterCategory === 'all' ? true : q.category === filterCategory
+  );
+  const hrCount = (prepResult?.questions || []).filter((q) => q.category === 'RH').length;
+  const techCount = (prepResult?.questions || []).filter((q) => q.category === 'Technique').length;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      <View style={styles.headerCard}>
+    <ScreenContainer edges={['left', 'right']} contentContainerStyle={styles.content}>
+      <AppCard style={styles.headerCard}>
         <Text style={styles.headerSubtitle}>Préparation d’entretien</Text>
         <Text style={styles.headerTitle}>{offer.title}</Text>
-        <Text style={styles.companyText}>{offer.company}</Text>
-      </View>
+        <Text style={styles.headerCompany}>{offer.company}</Text>
 
-      <View style={styles.consentCard}>
-        <View style={styles.quotaRow}>
-          <Text style={styles.quotaLabel}>Quota quotidien :</Text>
-          <View style={[styles.quotaBadge, !isUnlimited && isQuotaExhausted && styles.quotaBadgeExhausted]}>
-            <Text style={[styles.quotaBadgeText, !isUnlimited && isQuotaExhausted && styles.quotaBadgeTextExhausted]}>
-              {isUnlimited ? 'Mode test illimité' : `${remainingQuota} / 5 restantes aujourd’hui`}
-            </Text>
+        <StatusBadge
+          variant={isUnlimited ? 'offer' : isQuotaExhausted ? 'rejected' : 'info'}
+          label={
+            isUnlimited
+              ? 'Mode test illimité'
+              : `Préparations restantes aujourd'hui : ${remainingQuota} / 5`
+          }
+        />
+      </AppCard>
+
+      {!prepResult ? (
+        <AppCard style={styles.consentCard}>
+          <View style={styles.consentHeader}>
+            <Ionicons name="chatbubbles-outline" size={20} color={colors.brand.primary} />
+            <Text style={styles.consentTitle}>Paramètres de génération</Text>
           </View>
-        </View>
-
-        <Text style={styles.consentHeading}>Protection de vos données personnelles</Text>
-        <Text style={styles.consentBody}>
-          Les détails de l’offre et votre profil sont transmis de manière sécurisée au modèle
-          d’intelligence artificielle uniquement pour concevoir vos questions d’entraînement.
-        </Text>
-
-        <View style={styles.switchRow}>
-          <Switch
-            value={consentAccepted}
-            onValueChange={setConsentAccepted}
-            trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-            thumbColor={consentAccepted ? '#2563EB' : '#F8FAFC'}
-          />
-          <Text style={styles.switchLabel}>
-            J’accepte l’envoi de mes données pour cette préparation
+          <Text style={styles.consentText}>
+            Générez une série complète de 5 à 8 questions RH et 15 à 20 questions techniques
+            ciblées pour ce poste, accompagnées de conseils de réponse.
           </Text>
-        </View>
 
-        {userCv ? (
+          {userCv ? (
+            <View style={styles.switchRow}>
+              <Switch
+                value={includeCv}
+                onValueChange={setIncludeCv}
+                trackColor={{ false: colors.neutral.border, true: colors.brand.primary }}
+                thumbColor={colors.neutral.surface}
+              />
+              <Text style={styles.switchLabel}>
+                Personnaliser avec mon CV PDF ({userCv.file_name})
+              </Text>
+            </View>
+          ) : null}
+
           <View style={styles.switchRow}>
             <Switch
-              value={includeCv}
-              onValueChange={setIncludeCv}
-              trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-              thumbColor={includeCv ? '#2563EB' : '#F8FAFC'}
+              value={consentAccepted}
+              onValueChange={setConsentAccepted}
+              trackColor={{ false: colors.neutral.border, true: colors.brand.primary }}
+              thumbColor={colors.neutral.surface}
             />
             <Text style={styles.switchLabel}>
-              Personnaliser avec les compétences de mon CV ({userCv.file_name})
+              J’accepte l’envoi de l’offre{includeCv && userCv ? ' et de mon CV' : ''} à l’assistant IA.
             </Text>
           </View>
-        ) : (
-          <View style={styles.noCvNotice}>
-            <Text style={styles.noCvNoticeText}>
-              Conseil : importez un CV dans votre profil pour obtenir des questions encore plus
-              personnalisées.
-            </Text>
-          </View>
-        )}
 
-        <Pressable
-          style={[
-            styles.primaryButton,
-            (!consentAccepted || isQuotaExhausted || isPending) && styles.buttonDisabled,
-          ]}
-          disabled={!consentAccepted || isQuotaExhausted || isPending}
-          onPress={handleGenerateQuestions}>
-          {isPending ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.primaryButtonText}>
-              {isQuotaExhausted ? 'Quota journalier atteint' : 'Générer les questions d’entretien'}
-            </Text>
-          )}
-        </Pressable>
-      </View>
+          {errorMessage ? (
+            <View style={styles.errorBanner}>
+              <Ionicons name="alert-circle" size={18} color={colors.semantic.errorText} />
+              <Text style={styles.errorBannerText}>{errorMessage}</Text>
+            </View>
+          ) : null}
 
-      {errorMessage && (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorBannerText}>{errorMessage}</Text>
-        </View>
-      )}
-
-      {prepResult && (
+          <PrimaryButton
+            title={isPending ? 'Génération en cours...' : 'Générer mes questions'}
+            loading={isPending}
+            disabled={!consentAccepted || isQuotaExhausted}
+            onPress={handleGenerateQuestions}
+            icon={<Ionicons name="sparkles" size={18} color={colors.neutral.textInverse} />}
+          />
+        </AppCard>
+      ) : (
         <View style={styles.resultsContainer}>
-          <View style={styles.questionsHeader}>
-            <Text style={styles.questionsCountTitle}>
-              {prepResult.questions.length} questions d’entraînement suggérées
-            </Text>
-            <Text style={styles.questionsCountSubtitle}>
-              {hrQuestions.length} questions RH et {techQuestions.length} questions techniques approfondies.
-            </Text>
+          <View style={styles.filterRow}>
+            {(
+              [
+                { key: 'all', label: `Toutes (${prepResult.questions.length})` },
+                { key: 'RH', label: `RH (${hrCount})` },
+                { key: 'Technique', label: `Technique (${techCount})` },
+              ] as const
+            ).map((tab) => {
+              const isSelected = filterCategory === tab.key;
+              return (
+                <Pressable
+                  key={tab.key}
+                  onPress={() => setFilterCategory(tab.key)}
+                  style={[styles.filterChip, isSelected && styles.filterChipActive]}
+                >
+                  <Text style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}>
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
-          <View style={styles.filterPillsRow}>
-            <Pressable
-              style={[styles.filterPill, filterCategory === 'all' && styles.filterPillActive]}
-              onPress={() => setFilterCategory('all')}>
-              <Text style={[styles.filterPillText, filterCategory === 'all' && styles.filterPillTextActive]}>
-                Toutes ({prepResult.questions.length})
-              </Text>
-            </Pressable>
-
-            <Pressable
-              style={[styles.filterPill, filterCategory === 'RH' && styles.filterPillActive]}
-              onPress={() => setFilterCategory('RH')}>
-              <Text style={[styles.filterPillText, filterCategory === 'RH' && styles.filterPillTextActive]}>
-                Questions RH ({hrQuestions.length})
-              </Text>
-            </Pressable>
-
-            <Pressable
-              style={[styles.filterPill, filterCategory === 'Technique' && styles.filterPillActive]}
-              onPress={() => setFilterCategory('Technique')}>
-              <Text style={[styles.filterPillText, filterCategory === 'Technique' && styles.filterPillTextActive]}>
-                Questions Techniques ({techQuestions.length})
-              </Text>
-            </Pressable>
+          <View style={styles.expandActions}>
+            <SecondaryButton
+              title="Tout déplier"
+              onPress={() => handleToggleAllCards(true)}
+              style={styles.expandBtn}
+            />
+            <SecondaryButton
+              title="Tout replier"
+              onPress={() => handleToggleAllCards(false)}
+              style={styles.expandBtn}
+            />
           </View>
 
-          <View style={styles.expandControlsRow}>
-            <Pressable style={styles.expandControlButton} onPress={() => handleToggleAllCards(true)}>
-              <Text style={styles.expandControlText}>Tout déplier</Text>
-            </Pressable>
-            <Pressable style={styles.expandControlButton} onPress={() => handleToggleAllCards(false)}>
-              <Text style={styles.expandControlText}>Tout replier</Text>
-            </Pressable>
-          </View>
-
-          {questionsToRender.map((item, index) => {
-            const isTech = item.category === 'Technique';
-            const diffColor =
-              item.difficulty === 'Facile'
-                ? '#059669'
-                : item.difficulty === 'Difficile'
-                ? '#DC2626'
-                : '#D97706';
-            const isExpanded = expandedCards[index] ?? false;
+          {filteredQuestions.map((item, idx) => {
+            const isExpanded = Boolean(expandedCards[idx]);
+            const diffVariant = DIFFICULTY_VARIANT[item.difficulty] || 'info';
 
             return (
-              <Pressable
-                key={index}
-                style={styles.questionCard}
-                onPress={() => toggleCardExpansion(index)}>
-                <View style={styles.questionCardHeader}>
-                  <View style={styles.badgesRow}>
-                    <View
-                      style={[
-                        styles.categoryBadge,
-                        isTech ? styles.categoryBadgeTech : styles.categoryBadgeRh,
-                      ]}>
-                      <Text
-                        style={[
-                          styles.categoryBadgeText,
-                          isTech ? styles.categoryBadgeTextTech : styles.categoryBadgeTextRh,
-                        ]}>
-                        {item.category}
-                      </Text>
+              <Pressable key={idx} onPress={() => toggleCardExpansion(idx)}>
+                <AppCard style={styles.questionCard}>
+                  <View style={styles.questionTop}>
+                    <View style={styles.questionBadges}>
+                      <StatusBadge
+                        variant={item.category === 'RH' ? 'interview' : 'info'}
+                        label={item.category}
+                      />
+                      <StatusBadge variant={diffVariant} label={item.difficulty} />
                     </View>
-                    <View style={styles.difficultyBadge}>
-                      <Text style={[styles.difficultyBadgeText, { color: diffColor }]}>
-                        ● {item.difficulty}
-                      </Text>
-                    </View>
+                    <Ionicons
+                      name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                      size={18}
+                      color={colors.neutral.textMuted}
+                    />
                   </View>
-                  <View style={styles.cardHeaderRight}>
-                    <Text style={styles.questionNumberText}>#{index + 1}</Text>
-                    <Text style={styles.chevronText}>{isExpanded ? '▲' : '▼'}</Text>
-                  </View>
-                </View>
 
-                <Text style={styles.questionText}>{item.question}</Text>
+                  <Text style={styles.questionText}>{item.question}</Text>
 
-                {isExpanded ? (
-                  <>
-                    <View style={styles.rationaleBox}>
-                      <Text style={styles.rationaleHeading}>Pourquoi cette question ?</Text>
+                  {isExpanded ? (
+                    <View style={styles.expandedBody}>
+                      <Text style={styles.rationaleTitle}>Objectif de la question</Text>
                       <Text style={styles.rationaleText}>{item.rationale}</Text>
-                    </View>
 
-                    <View style={styles.guidelinesBox}>
-                      <Text style={styles.guidelinesHeading}>Pistes de réponse suggérées :</Text>
-                      {item.answer_guidelines.map((guideline, gIdx) => (
-                        <View key={gIdx} style={styles.guidelineItem}>
-                          <Text style={styles.guidelineSymbol}>✓</Text>
-                          <Text style={styles.guidelineText}>{guideline}</Text>
+                      <Text style={styles.guidelinesTitle}>Points clés de réponse</Text>
+                      {item.answer_guidelines.map((guide, gIdx) => (
+                        <View key={gIdx} style={styles.bulletItem}>
+                          <Text style={styles.bulletSymbol}>▸</Text>
+                          <Text style={styles.bulletText}>{guide}</Text>
                         </View>
                       ))}
                     </View>
-                  </>
-                ) : (
-                  <Text style={styles.tapToExpandText}>
-                    Appuyez pour afficher la justification et les pistes de réponse
-                  </Text>
-                )}
+                  ) : null}
+                </AppCard>
               </Pressable>
             );
           })}
 
-          <View style={styles.disclaimerCard}>
-            <Text style={styles.disclaimerTitle}>Limites des suggestions IA</Text>
-            <Text style={styles.disclaimerText}>{prepResult.disclaimer}</Text>
-            <Text style={styles.disclaimerSubtext}>
-              Ces questions sont formulées à titre d’entraînement et ne garantissent pas les
-              questions exactes posées par le recruteur.
-            </Text>
-          </View>
+          {prepResult.disclaimer ? (
+            <AppCard muted style={styles.disclaimerCard}>
+              <Text style={styles.disclaimerText}>{prepResult.disclaimer}</Text>
+            </AppCard>
+          ) : null}
         </View>
       )}
-    </ScrollView>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  contentContainer: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  centerContainer: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#64748B',
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 8,
-  },
-  errorBody: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
-    marginBottom: 16,
+  content: {
+    gap: spacing.md,
   },
   headerCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    gap: spacing.xs,
   },
   headerSubtitle: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#2563EB',
+    fontWeight: '700',
+    color: colors.brand.primary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-    marginBottom: 4,
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 2,
+    ...typography.h1,
   },
-  companyText: {
-    fontSize: 15,
-    color: '#64748B',
+  headerCompany: {
+    ...typography.caption,
+    marginBottom: spacing.xs,
   },
   consentCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    gap: spacing.md,
   },
-  quotaRow: {
+  consentHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    gap: spacing.xs,
   },
-  quotaLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#475569',
+  consentTitle: {
+    ...typography.h3,
   },
-  quotaBadge: {
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  quotaBadgeExhausted: {
-    backgroundColor: '#FEF2F2',
-  },
-  quotaBadgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#2563EB',
-  },
-  quotaBadgeTextExhausted: {
-    color: '#DC2626',
-  },
-  consentHeading: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginBottom: 6,
-  },
-  consentBody: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#64748B',
-    marginBottom: 14,
+  consentText: {
+    ...typography.caption,
+    lineHeight: 20,
   },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 14,
+    gap: spacing.md,
   },
   switchLabel: {
     flex: 1,
-    fontSize: 13,
+    ...typography.caption,
+    color: colors.neutral.textPrimary,
     fontWeight: '500',
-    color: '#1E293B',
-  },
-  noCvNotice: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  noCvNoticeText: {
-    fontSize: 12,
-    color: '#64748B',
-    lineHeight: 16,
-  },
-  primaryButton: {
-    backgroundColor: '#2563EB',
-    paddingVertical: 13,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 4,
-  },
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    backgroundColor: '#F1F5F9',
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 8,
-  },
-  secondaryButtonText: {
-    color: '#475569',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  buttonDisabled: {
-    opacity: 0.5,
   },
   errorBanner: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.semantic.errorBg,
     borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 16,
+    borderColor: colors.semantic.errorBorder,
+    borderRadius: radii.md,
+    padding: spacing.md,
   },
   errorBannerText: {
+    flex: 1,
     fontSize: 13,
-    color: '#B91C1C',
-    lineHeight: 18,
+    color: colors.semantic.errorText,
+    fontWeight: '500',
   },
   resultsContainer: {
-    gap: 14,
+    gap: spacing.md,
   },
-  questionsHeader: {
-    marginBottom: 4,
-  },
-  questionsCountTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 2,
-  },
-  questionsCountSubtitle: {
-    fontSize: 13,
-    color: '#64748B',
-  },
-  filterPillsRow: {
+  filterRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 10,
-    marginBottom: 8,
+    gap: spacing.xs,
   },
-  filterPill: {
-    backgroundColor: '#FFFFFF',
+  filterChip: {
+    flex: 1,
+    minHeight: TOUCH_TARGET_MIN - 8,
+    borderRadius: radii.full,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 20,
+    borderColor: colors.neutral.border,
+    backgroundColor: colors.neutral.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
   },
-  filterPillActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
+  filterChipActive: {
+    backgroundColor: colors.brand.primary,
+    borderColor: colors.brand.primary,
   },
-  filterPillText: {
+  filterChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#475569',
+    color: colors.neutral.textSecondary,
   },
-  filterPillTextActive: {
-    color: '#FFFFFF',
+  filterChipTextActive: {
+    color: colors.neutral.textInverse,
   },
-  expandControlsRow: {
+  expandActions: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 12,
-    marginBottom: 4,
+    gap: spacing.sm,
   },
-  expandControlButton: {
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-  },
-  expandControlText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#2563EB',
+  expandBtn: {
+    flex: 1,
   },
   questionCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    gap: spacing.sm,
   },
-  questionCardHeader: {
+  questionTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    gap: spacing.sm,
   },
-  badgesRow: {
+  questionBadges: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cardHeaderRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  chevronText: {
-    fontSize: 11,
-    color: '#94A3B8',
-  },
-  tapToExpandText: {
-    fontSize: 12,
-    color: '#64748B',
-    fontStyle: 'italic',
-    marginTop: 2,
-  },
-  categoryBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  categoryBadgeTech: {
-    backgroundColor: '#EFF6FF',
-  },
-  categoryBadgeRh: {
-    backgroundColor: '#FAF5FF',
-  },
-  categoryBadgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  categoryBadgeTextTech: {
-    color: '#2563EB',
-  },
-  categoryBadgeTextRh: {
-    color: '#9333EA',
-  },
-  difficultyBadge: {
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  difficultyBadgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  questionNumberText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#94A3B8',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
   },
   questionText: {
-    fontSize: 15,
+    ...typography.bodyMedium,
+  },
+  expandedBody: {
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral.surfaceMuted,
+    paddingTop: spacing.sm,
+    gap: spacing.xs,
+  },
+  rationaleTitle: {
+    ...typography.caption,
     fontWeight: '700',
-    lineHeight: 22,
-    color: '#0F172A',
-    marginBottom: 12,
-  },
-  rationaleBox: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-    borderLeftWidth: 3,
-    borderLeftColor: '#3B82F6',
-  },
-  rationaleHeading: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#1E293B',
-    marginBottom: 2,
+    color: colors.brand.primary,
   },
   rationaleText: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#475569',
+    ...typography.caption,
+    marginBottom: spacing.xs,
   },
-  guidelinesBox: {
-    gap: 6,
+  guidelinesTitle: {
+    ...typography.caption,
+    fontWeight: '700',
+    color: colors.neutral.textPrimary,
   },
-  guidelinesHeading: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 4,
-  },
-  guidelineItem: {
+  bulletItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
+    gap: spacing.sm,
   },
-  guidelineSymbol: {
-    fontSize: 12,
-    color: '#059669',
-    lineHeight: 18,
-  },
-  guidelineText: {
-    flex: 1,
+  bulletSymbol: {
     fontSize: 13,
-    lineHeight: 18,
-    color: '#475569',
+    color: colors.brand.primary,
+    fontWeight: '700',
+  },
+  bulletText: {
+    flex: 1,
+    ...typography.caption,
+    color: colors.neutral.textSecondary,
   },
   disclaimerCard: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 20,
-  },
-  disclaimerTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#475569',
-    marginBottom: 4,
+    gap: spacing.xs,
   },
   disclaimerText: {
+    ...typography.caption,
     fontSize: 12,
-    lineHeight: 17,
-    color: '#64748B',
-    marginBottom: 6,
-  },
-  disclaimerSubtext: {
-    fontSize: 11,
-    lineHeight: 15,
-    color: '#94A3B8',
-    fontStyle: 'italic',
   },
 });

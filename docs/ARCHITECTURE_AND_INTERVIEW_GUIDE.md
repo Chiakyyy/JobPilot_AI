@@ -714,3 +714,20 @@ CREATE POLICY "Users can read own ai usage logs"
   TO authenticated
   USING (auth.uid() = user_id);
 ```
+
+
+---
+
+## UI/UX Architecture & Centralized Design Token System
+
+To guarantee visual consistency, mobile accessibility, and clean separation of concerns across all 15+ Expo Router screens, JobPilot AI implements a centralized design system:
+
+- **Centralized Design Tokens (`src/theme/tokens.ts`)**:
+  - **Colors**: Brand indigo (`#4F46E5`), high-contrast slate neutrals (`#F8FAFC` background, `#FFFFFF` surface, `#0F172A` primary text), and semantic status tones (`success`, `warning`, `error`, `info`, `purple`) meeting WCAG AA contrast.
+  - **Typography & Spacing**: Standardized scale (`display`, `h1`, `h2`, `h3`, `body`, `bodyMedium`, `caption`, `badge`) paired with a 4pt spacing grid (`4` to `32`), consistent border radii (`8` to `9999`), cross-platform elevation shadows, and `TOUCH_TARGET_MIN = 44`.
+- **Composable UI Primitives (`src/components/ui/`)**:
+  - `ScreenContainer`: Handles `SafeAreaView` edges, horizontal padding, `KeyboardAvoidingView`, and `RefreshControl`.
+  - `AppCard`, `PrimaryButton`, `SecondaryButton`: Tactile `Pressable` components with `44pt` minimum touch height, loading `ActivityIndicator`, and disabled/destructive states.
+  - `StatusBadge`: Accessible pill badges pairing `Ionicons` with text labels (`Enregistrée`, `Postulé`, `Entretien`, `Offre`, `Refusée`, `Vue par le recruteur`, `Non consultée`) so status is never conveyed by color alone.
+  - `FormInput`, `EmptyState`, `ErrorRetryCard`, `SkeletonLoader`: Standardized form inputs with focus/error states, icon-badged empty/error states with `Réessayer`, and animated loading placeholders.
+- **Decoupled Presentation**: All screens consume TanStack Query hooks (`useOffers`, `useApplications`, `useDashboardStats`, `useCv`, `useAiAssistant`) and Zod schemas without embedding raw API logic inside UI primitives.

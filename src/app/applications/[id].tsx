@@ -5,30 +5,42 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
+import {
+  AppCard,
+  ErrorRetryCard,
+  FormInput,
+  PrimaryButton,
+  ScreenContainer,
+  SecondaryButton,
+  SkeletonCard,
+  StatusBadge,
+  StatusBadgeVariant,
+} from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useApplication, useApplicationMutations } from '@/hooks/useApplications';
 import { useCandidateCv, useCvMutations } from '@/hooks/useCv';
+import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/theme/tokens';
 import { ApplicationStatus } from '@/types/database';
 
-const STATUS_OPTIONS: { label: string; value: ApplicationStatus; color: string; bg: string }[] = [
-  { label: 'Enregistrée', value: 'Saved', color: '#475569', bg: '#F1F5F9' },
-  { label: 'Postulé', value: 'Applied', color: '#2563EB', bg: '#EFF6FF' },
-  { label: 'Entretien', value: 'Interview', color: '#D97706', bg: '#FEF3C7' },
-  { label: 'Offre', value: 'Offer', color: '#059669', bg: '#ECFDF5' },
-  { label: 'Refusée', value: 'Rejected', color: '#DC2626', bg: '#FEF2F2' },
+const STATUS_OPTIONS: {
+  label: string;
+  value: ApplicationStatus;
+  variant: StatusBadgeVariant;
+}[] = [
+  { label: 'Enregistrée', value: 'Saved', variant: 'saved' },
+  { label: 'Postulé', value: 'Applied', variant: 'applied' },
+  { label: 'Entretien', value: 'Interview', variant: 'interview' },
+  { label: 'Offre', value: 'Offer', variant: 'offer' },
+  { label: 'Refusée', value: 'Rejected', variant: 'rejected' },
 ];
 
-// This screen presents complete application details, dual-role status updates and recruiter consultation tracking.
+// Presents complete application details, dual-role status updates, and recruiter consultation tracking.
 export default function ApplicationDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -60,7 +72,7 @@ export default function ApplicationDetailScreen() {
   const [notesSavedNotice, setNotesSavedNotice] = useState<boolean>(false);
   const markedViewedRef = useRef<boolean>(false);
 
-  // This effect automatically records recruiter consultation when the offer poster opens the application.
+  // Automatically records recruiter consultation when the offer poster opens the application.
   useEffect(() => {
     if (
       isOfferPoster &&
@@ -75,7 +87,7 @@ export default function ApplicationDetailScreen() {
     }
   }, [isOfferPoster, application?.id, application?.viewed_by_recruiter_at, markViewed]);
 
-  // This effect syncs local notes state with the loaded application record.
+  // Syncs local notes state with the loaded application record.
   useEffect(() => {
     if (application?.notes !== undefined) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -83,7 +95,7 @@ export default function ApplicationDetailScreen() {
     }
   }, [application?.notes]);
 
-  // This function prompts for confirmation before permanently deleting the application.
+  // Prompts for confirmation before permanently deleting the application.
   const handleDelete = () => {
     if (!id) {
       return;
@@ -110,7 +122,7 @@ export default function ApplicationDetailScreen() {
     );
   };
 
-  // This function transitions the application status to the selected state.
+  // Transitions the application status to the selected state.
   const handleStatusChange = async (newStatus: ApplicationStatus) => {
     if (!id || application?.status === newStatus || isUpdatingStatus) {
       return;
@@ -123,7 +135,7 @@ export default function ApplicationDetailScreen() {
     }
   };
 
-  // This function saves notes for this application.
+  // Saves notes for this application.
   const handleSaveNotes = async () => {
     if (!id || isUpdatingNotes) {
       return;
@@ -138,763 +150,374 @@ export default function ApplicationDetailScreen() {
     }
   };
 
+  // Opens the candidate pdf cv using a short-lived signed url.
+  const handleOpenCandidateCv = async () => {
+    if (!candidateCv?.file_path || isOpeningCandidateCv) {
+      return;
+    }
+    try {
+      setIsOpeningCandidateCv(true);
+      const signedUrl = await getSignedCvUrl(candidateCv.file_path);
+      await WebBrowser.openBrowserAsync(signedUrl);
+    } catch (err) {
+      console.error('Failed to open candidate CV', err);
+      Alert.alert('Erreur', 'Impossible d’ouvrir le CV du candidat.');
+    } finally {
+      setIsOpeningCandidateCv(false);
+    }
+  };
+
   if (isLoading) {
     return (
-      <View style={styles.centerBox}>
-        <ActivityIndicator size="large" color="#2563EB" />
-        <Text style={styles.stateText}>Chargement des détails de la candidature...</Text>
-      </View>
+      <ScreenContainer edges={['left', 'right']} contentContainerStyle={styles.content}>
+        <SkeletonCard />
+        <SkeletonCard />
+      </ScreenContainer>
     );
   }
 
   if (isError || !application) {
     return (
-      <View style={styles.centerBox}>
-        <Text style={styles.errorTitle}>Candidature introuvable</Text>
-        <Text style={styles.errorText}>
-          {error instanceof Error ? error.message : 'Cette candidature n’existe pas ou a été supprimée.'}
-        </Text>
-        <Pressable style={styles.retryButton} onPress={() => refetch()}>
-          <Text style={styles.retryButtonText}>Réessayer</Text>
-        </Pressable>
-      </View>
+      <ScreenContainer edges={['left', 'right']} contentContainerStyle={styles.content}>
+        <ErrorRetryCard
+          title="Candidature introuvable"
+          message={
+            error instanceof Error
+              ? error.message
+              : 'Cette candidature n’existe pas ou a été supprimée.'
+          }
+          onRetry={() => {
+            void refetch();
+          }}
+        />
+      </ScreenContainer>
     );
   }
 
-  const history = application.status_history || [];
+  const currentStatusOption =
+    STATUS_OPTIONS.find((s) => s.value === application.status) || STATUS_OPTIONS[1];
+  const isViewed = Boolean(application.viewed_by_recruiter_at);
+  const viewedFormatted = application.viewed_by_recruiter_at
+    ? new Date(application.viewed_by_recruiter_at).toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : null;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.headerCard}>
-          <View style={styles.headerTop}>
+    <ScreenContainer keyboardAvoiding edges={['left', 'right']} contentContainerStyle={styles.content}>
+      <AppCard style={styles.headerCard}>
+        <View style={styles.headerTop}>
+          <View style={styles.headerTextCol}>
             <Text style={styles.companyName}>{application.offer?.company || 'Entreprise'}</Text>
-            {isOfferPoster ? (
-              <View style={styles.roleBadgePoster}>
-                <Text style={styles.roleBadgePosterText}>Candidature reçue</Text>
-              </View>
-            ) : (
-              <View style={styles.roleBadgeCandidate}>
-                <Text style={styles.roleBadgeCandidateText}>Votre candidature</Text>
-              </View>
-            )}
+            <Text style={styles.jobTitle}>{application.offer?.title || 'Poste'}</Text>
           </View>
-
-          <Text style={styles.jobTitle}>{application.offer?.title || 'Poste'}</Text>
-          {application.offer?.location && (
-            <Text style={styles.locationText}>📍 {application.offer.location}</Text>
-          )}
-
-          <Pressable
-            style={styles.viewOfferButton}
-            onPress={() => router.push(`/offers/${application.offer_id}` as never)}>
-            <Text style={styles.viewOfferButtonText}>Consulter la fiche offre ↗</Text>
-          </Pressable>
+          <StatusBadge variant={currentStatusOption.variant} />
         </View>
 
-        {isApplicant && (
-          <View
-            style={[
-              styles.recruiterStatusCard,
-              application.viewed_by_recruiter_at
-                ? styles.recruiterStatusCardViewed
-                : styles.recruiterStatusCardPending,
-            ]}>
-            <Ionicons
-              name={application.viewed_by_recruiter_at ? 'eye-outline' : 'time-outline'}
-              size={20}
-              color={application.viewed_by_recruiter_at ? '#059669' : '#D97706'}
-              style={styles.recruiterStatusIcon}
-            />
-            <View style={styles.recruiterStatusTextContainer}>
-              <Text
-                style={[
-                  styles.recruiterStatusTitle,
-                  { color: application.viewed_by_recruiter_at ? '#065F46' : '#92400E' },
-                ]}>
-                {application.viewed_by_recruiter_at
-                  ? 'Candidature consultée par le recruteur'
-                  : 'En attente de consultation par le recruteur'}
-              </Text>
-              {application.viewed_by_recruiter_at ? (
-                <Text style={styles.recruiterStatusDate}>
-                  Consultée le{' '}
-                  {new Date(application.viewed_by_recruiter_at).toLocaleString('fr-FR', {
-                    day: 'numeric',
-                    month: 'long',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </Text>
-              ) : (
-                <Text style={styles.recruiterStatusSubtitle}>
-                  Le recruteur n’a pas encore ouvert votre dossier de candidature.
-                </Text>
-              )}
-            </View>
+        {application.offer?.location ? (
+          <View style={styles.locationRow}>
+            <Ionicons name="location-outline" size={14} color={colors.neutral.textSecondary} />
+            <Text style={styles.locationText}>{application.offer.location}</Text>
           </View>
-        )}
+        ) : null}
 
-        {isOfferPoster && application.viewed_by_recruiter_at && (
-          <View style={styles.posterConsultedBanner}>
-            <Ionicons name="eye-outline" size={14} color="#059669" style={{ marginRight: 6 }} />
-            <Text style={styles.posterConsultedText}>
-              Consultée par vous le{' '}
-              {new Date(application.viewed_by_recruiter_at).toLocaleString('fr-FR', {
+        {application.offer_id ? (
+          <SecondaryButton
+            title="Voir l’offre associée"
+            onPress={() => router.push(`/offers/${application.offer_id}` as never)}
+            icon={<Ionicons name="briefcase-outline" size={16} color={colors.brand.primary} />}
+          />
+        ) : null}
+      </AppCard>
+
+      <AppCard
+        style={{
+          ...styles.consultationBanner,
+          ...(isViewed ? styles.consultationViewed : styles.consultationUnviewed),
+        }}
+      >
+        <Ionicons
+          name={isViewed ? 'eye' : 'eye-off-outline'}
+          size={20}
+          color={isViewed ? colors.semantic.successText : colors.neutral.textMuted}
+        />
+        <View style={styles.consultationTextCol}>
+          <Text
+            style={[
+              styles.consultationTitle,
+              isViewed && { color: colors.semantic.successText },
+            ]}
+          >
+            {isViewed ? 'Consultée par le recruteur' : 'Pas encore consultée'}
+          </Text>
+          <Text style={styles.consultationSub}>
+            {isViewed && viewedFormatted
+              ? `Consultée le ${viewedFormatted}`
+              : 'Le recruteur n’a pas encore ouvert cette candidature.'}
+          </Text>
+        </View>
+      </AppCard>
+
+      {isOfferPoster ? (
+        <AppCard style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>CV du candidat</Text>
+          {isCandidateCvLoading ? (
+            <ActivityIndicator color={colors.brand.primary} />
+          ) : candidateCv ? (
+            <View style={styles.cvBox}>
+              <View style={styles.cvInfoRow}>
+                <Ionicons name="document-text" size={20} color={colors.brand.primary} />
+                <Text style={styles.cvFileName} numberOfLines={1}>
+                  {candidateCv.file_name}
+                </Text>
+              </View>
+              <PrimaryButton
+                title="Consulter le CV (PDF)"
+                loading={isOpeningCandidateCv}
+                onPress={handleOpenCandidateCv}
+              />
+            </View>
+          ) : (
+            <Text style={styles.mutedText}>
+              Le candidat n’a pas encore importé de CV PDF.
+            </Text>
+          )}
+        </AppCard>
+      ) : null}
+
+      <AppCard style={styles.sectionCard}>
+        <Text style={styles.sectionTitle}>Statut de la candidature</Text>
+        <View style={styles.statusGrid}>
+          {STATUS_OPTIONS.map((opt) => {
+            const isActive = application.status === opt.value;
+            return (
+              <Pressable
+                key={opt.value}
+                disabled={isUpdatingStatus}
+                onPress={() => {
+                  void handleStatusChange(opt.value);
+                }}
+                style={[
+                  styles.statusChip,
+                  isActive && styles.statusChipActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusChipText,
+                    isActive && styles.statusChipTextActive,
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </AppCard>
+
+      <AppCard style={styles.sectionCard}>
+        <Text style={styles.sectionTitle}>Notes de suivi</Text>
+        <FormInput
+          value={notes}
+          onChangeText={setNotes}
+          placeholder="Ajoutez vos notes d’entretien, contacts, relances..."
+          multiline
+          numberOfLines={4}
+          textAlignVertical="top"
+          style={styles.notesArea}
+        />
+        {notesSavedNotice ? (
+          <Text style={styles.savedNotice}>Notes enregistrées</Text>
+        ) : null}
+        <SecondaryButton
+          title="Enregistrer les notes"
+          loading={isUpdatingNotes}
+          onPress={handleSaveNotes}
+        />
+      </AppCard>
+
+      {application.status_history && application.status_history.length > 0 ? (
+        <AppCard style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Historique</Text>
+          <View style={styles.timeline}>
+            {application.status_history.map((entry, idx) => {
+              const cfg = STATUS_OPTIONS.find((s) => s.value === entry.status);
+              const dateStr = new Date(entry.changed_at).toLocaleDateString('fr-FR', {
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </Text>
-          </View>
-        )}
-
-        {isOfferPoster && (
-          <View style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>Profil du candidat</Text>
-            <View style={styles.applicantProfileBox}>
-              <View style={styles.profileRow}>
-                <Text style={styles.profileLabel}>Nom affiché :</Text>
-                <Text style={styles.profileValue}>
-                  {application.applicant?.display_name || 'Non renseigné'}
-                </Text>
-              </View>
-
-              <View style={styles.profileRow}>
-                <Text style={styles.profileLabel}>Titre recherché :</Text>
-                <Text style={styles.profileValue}>
-                  {application.applicant?.target_role || 'Non renseigné'}
-                </Text>
-              </View>
-
-              {application.applicant?.experience_level && (
-                <View style={styles.profileRow}>
-                  <Text style={styles.profileLabel}>Expérience :</Text>
-                  <Text style={styles.profileValue}>
-                    {application.applicant.experience_level}
-                  </Text>
-                </View>
-              )}
-
-              <View style={styles.profileSkillsBlock}>
-                <Text style={styles.profileLabel}>Compétences :</Text>
-                {application.applicant?.skills && application.applicant.skills.length > 0 ? (
-                  <View style={styles.skillsGrid}>
-                    {application.applicant.skills.map((skill, sIdx) => (
-                      <View key={sIdx} style={styles.skillPill}>
-                        <Text style={styles.skillPillText}>{skill}</Text>
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <Text style={styles.emptySkillsText}>Aucune compétence renseignée.</Text>
-                )}
-              </View>
-            </View>
-          </View>
-        )}
-
-        {isOfferPoster && (
-          <View style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>Curriculum Vitae du candidat</Text>
-            {isCandidateCvLoading ? (
-              <ActivityIndicator color="#2563EB" style={{ marginVertical: 12 }} />
-            ) : candidateCv ? (
-              <View style={styles.candidateCvCard}>
-                <View style={styles.candidateCvLeft}>
-                  <Ionicons name="document-text" size={28} color="#2563EB" />
-                  <View style={styles.candidateCvInfo}>
-                    <Text style={styles.candidateCvName} numberOfLines={1}>
-                      {candidateCv.file_name}
-                    </Text>
-                    <Text style={styles.candidateCvSize}>
-                      {Math.round(candidateCv.file_size_bytes / 1024)} Ko • Format PDF
-                    </Text>
-                  </View>
-                </View>
-
-                <Pressable
-                  style={[styles.viewCvButton, isOpeningCandidateCv && styles.buttonDisabled]}
-                  disabled={isOpeningCandidateCv}
-                  onPress={async () => {
-                    try {
-                      setIsOpeningCandidateCv(true);
-                      const signedUrl = await getSignedCvUrl(candidateCv.file_path);
-                      await WebBrowser.openBrowserAsync(signedUrl);
-                    } catch (err) {
-                      console.error('Failed to open candidate cv', err);
-                      Alert.alert('Erreur', 'Impossible d’ouvrir le CV du candidat.');
-                    } finally {
-                      setIsOpeningCandidateCv(false);
-                    }
-                  }}>
-                  {isOpeningCandidateCv ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <>
-                      <Ionicons
-                        name="eye-outline"
-                        size={15}
-                        color="#FFFFFF"
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.viewCvButtonText}>Consulter le CV du candidat</Text>
-                    </>
-                  )}
-                </Pressable>
-              </View>
-            ) : (
-              <View style={styles.noCvNotice}>
-                <Ionicons
-                  name="document-outline"
-                  size={18}
-                  color="#94A3B8"
-                  style={{ marginRight: 8 }}
-                />
-                <Text style={styles.noCvText}>Le candidat n’a pas encore importé de CV</Text>
-              </View>
-            )}
-          </View>
-        )}
-
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Statut actuel</Text>
-          <Text style={styles.sectionSubtitle}>
-            {isOfferPoster
-              ? 'Faites évoluer le statut du candidat dans votre processus de recrutement :'
-              : 'Touchez un statut pour mettre à jour l’avancement :'}
-          </Text>
-
-          <View style={styles.statusGrid}>
-            {STATUS_OPTIONS.map((opt) => {
-              const isActive = application.status === opt.value;
+              });
               return (
-                <Pressable
-                  key={opt.value}
-                  style={[
-                    styles.statusPill,
-                    { backgroundColor: opt.bg, borderColor: isActive ? opt.color : '#E2E8F0' },
-                    isActive && styles.statusPillActive,
-                    isUpdatingStatus && styles.buttonDisabled,
-                  ]}
-                  disabled={isUpdatingStatus}
-                  onPress={() => handleStatusChange(opt.value)}>
-                  <Text style={[styles.statusPillText, { color: opt.color }]}>
-                    {isActive ? `✓ ${opt.label}` : opt.label}
-                  </Text>
-                </Pressable>
+                <View key={idx} style={styles.timelineItem}>
+                  <View style={styles.timelineDot} />
+                  <View style={styles.timelineContent}>
+                    <Text style={styles.timelineStatus}>
+                      {cfg ? cfg.label : entry.status}
+                    </Text>
+                    <Text style={styles.timelineDate}>{dateStr}</Text>
+                  </View>
+                </View>
               );
             })}
           </View>
-          {isUpdatingStatus && (
-            <ActivityIndicator style={styles.statusSpinner} size="small" color="#2563EB" />
-          )}
-        </View>
+        </AppCard>
+      ) : null}
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Historique des étapes</Text>
-          {history.length === 0 ? (
-            <Text style={styles.emptyHistoryText}>Aucun changement de statut enregistré.</Text>
-          ) : (
-            <View style={styles.timelineList}>
-              {history.map((item, index) => {
-                const opt = STATUS_OPTIONS.find((s) => s.value === item.status);
-                const dateLabel = new Date(item.changed_at).toLocaleString('fr-FR', {
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-
-                return (
-                  <View key={`${item.status}-${index}`} style={styles.timelineItem}>
-                    <View style={styles.timelineMarker}>
-                      <View style={[styles.timelineDot, { backgroundColor: opt?.color || '#2563EB' }]} />
-                      {index < history.length - 1 && <View style={styles.timelineLine} />}
-                    </View>
-                    <View style={styles.timelineContent}>
-                      <Text style={[styles.timelineStatusTitle, { color: opt?.color || '#0F172A' }]}>
-                        {opt?.label || item.status}
-                      </Text>
-                      <Text style={styles.timelineDateText}>{dateLabel}</Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          )}
-        </View>
-
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>
-            {isOfferPoster ? 'Notes du recruteur' : 'Notes et mémo'}
-          </Text>
-          {notesSavedNotice && (
-            <View style={styles.notesNotice}>
-              <Text style={styles.notesNoticeText}>Notes enregistrées avec succès.</Text>
-            </View>
-          )}
-
-          <TextInput
-            style={styles.notesInput}
-            placeholder={
-              isOfferPoster
-                ? 'Notes sur le candidat, debriefing d’entretien, évaluation...'
-                : 'Ex. Contact rencontré, questions préparées, relance...'
-            }
-            placeholderTextColor="#94A3B8"
-            multiline
-            numberOfLines={4}
-            textAlignVertical="top"
-            value={notes}
-            onChangeText={setNotes}
-            editable={!isUpdatingNotes}
-          />
-
-          <Pressable
-            style={[styles.saveNotesButton, isUpdatingNotes && styles.buttonDisabled]}
-            disabled={isUpdatingNotes}
-            onPress={handleSaveNotes}>
-            {isUpdatingNotes ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.saveNotesButtonText}>Enregistrer les notes</Text>
-            )}
-          </Pressable>
-        </View>
-
-        {isApplicant && (
-          <View style={styles.dangerCard}>
-            <Pressable
-              style={[styles.deleteButton, isDeleting && styles.buttonDisabled]}
-              disabled={isDeleting}
-              onPress={handleDelete}>
-              {isDeleting ? (
-                <ActivityIndicator color="#DC2626" />
-              ) : (
-                <Text style={styles.deleteButtonText}>Supprimer cette candidature</Text>
-              )}
-            </Pressable>
-          </View>
-        )}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      {isApplicant ? (
+        <SecondaryButton
+          title="Supprimer la candidature"
+          destructive
+          loading={isDeleting}
+          onPress={handleDelete}
+        />
+      ) : null}
+    </ScreenContainer>
   );
 }
 
-// This stylesheet defines display parameters for the application detail view.
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
   content: {
-    padding: 16,
-    paddingBottom: 40,
-    gap: 16,
-  },
-  centerBox: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-    backgroundColor: '#F8FAFC',
-  },
-  stateText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#64748B',
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#DC2626',
-    marginBottom: 8,
-  },
-  errorText: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  retryButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-  },
-  retryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
+    gap: spacing.md,
   },
   headerCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    gap: spacing.sm,
   },
   headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  headerTextCol: {
+    flex: 1,
+    gap: 2,
   },
   companyName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#2563EB',
-    textTransform: 'uppercase',
-  },
-  roleBadgePoster: {
-    backgroundColor: '#FEF3C7',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  roleBadgePosterText: {
-    color: '#D97706',
-    fontSize: 11,
+    ...typography.caption,
     fontWeight: '600',
-  },
-  roleBadgeCandidate: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  roleBadgeCandidateText: {
-    color: '#2563EB',
-    fontSize: 11,
-    fontWeight: '600',
+    color: colors.brand.primary,
   },
   jobTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 6,
+    ...typography.h1,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   locationText: {
-    fontSize: 14,
-    color: '#475569',
-    marginBottom: 12,
+    ...typography.caption,
   },
-  viewOfferButton: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    alignSelf: 'flex-start',
-  },
-  viewOfferButtonText: {
-    color: '#2563EB',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  recruiterStatusCard: {
+  consultationBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
+    gap: spacing.md,
   },
-  recruiterStatusCardViewed: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
+  consultationViewed: {
+    backgroundColor: colors.semantic.successBg,
+    borderColor: colors.semantic.successBorder,
   },
-  recruiterStatusCardPending: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#FDE68A',
+  consultationUnviewed: {
+    backgroundColor: colors.neutral.surfaceMuted,
+    borderColor: colors.neutral.border,
   },
-  recruiterStatusIcon: {
-    marginRight: 10,
-    alignSelf: 'flex-start',
-    marginTop: 2,
-  },
-  recruiterStatusTextContainer: {
+  consultationTextCol: {
     flex: 1,
+    gap: 2,
   },
-  recruiterStatusTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 2,
+  consultationTitle: {
+    ...typography.bodyMedium,
   },
-  recruiterStatusDate: {
-    fontSize: 12,
-    color: '#047857',
-    fontWeight: '500',
-  },
-  recruiterStatusSubtitle: {
-    fontSize: 12,
-    color: '#B45309',
-  },
-  posterConsultedBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  posterConsultedText: {
-    fontSize: 12,
-    color: '#059669',
-    fontWeight: '600',
+  consultationSub: {
+    ...typography.caption,
   },
   sectionCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    gap: spacing.md,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 6,
+    ...typography.h2,
   },
-  sectionSubtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    marginBottom: 14,
+  cvBox: {
+    gap: spacing.sm,
   },
-  applicantProfileBox: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 8,
-    marginTop: 6,
-  },
-  profileRow: {
+  cvInfoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: spacing.sm,
+    backgroundColor: colors.neutral.surfaceMuted,
+    padding: spacing.md,
+    borderRadius: radii.md,
   },
-  profileLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#475569',
-    minWidth: 110,
+  cvFileName: {
+    ...typography.bodyMedium,
+    flex: 1,
   },
-  profileValue: {
-    fontSize: 14,
-    color: '#0F172A',
-    fontWeight: '500',
-  },
-  profileSkillsBlock: {
-    marginTop: 4,
-  },
-  skillsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 6,
-  },
-  skillPill: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  skillPillText: {
-    fontSize: 12,
-    color: '#2563EB',
-    fontWeight: '500',
-  },
-  emptySkillsText: {
-    fontSize: 13,
-    color: '#94A3B8',
-    fontStyle: 'italic',
-    marginTop: 4,
+  mutedText: {
+    ...typography.caption,
   },
   statusGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: spacing.sm,
   },
-  statusPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1.5,
+  statusChip: {
+    minHeight: TOUCH_TARGET_MIN - 8,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.neutral.border,
+    backgroundColor: colors.neutral.surface,
+    justifyContent: 'center',
   },
-  statusPillActive: {
-    borderWidth: 2,
+  statusChipActive: {
+    backgroundColor: colors.brand.primary,
+    borderColor: colors.brand.primary,
   },
-  statusPillText: {
+  statusChipText: {
     fontSize: 13,
     fontWeight: '600',
+    color: colors.neutral.textSecondary,
   },
-  statusSpinner: {
-    marginTop: 10,
-    alignSelf: 'flex-start',
+  statusChipTextActive: {
+    color: colors.neutral.textInverse,
   },
-  timelineList: {
-    marginTop: 6,
+  notesArea: {
+    minHeight: 90,
+  },
+  savedNotice: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.semantic.successText,
+  },
+  timeline: {
+    gap: spacing.md,
   },
   timelineItem: {
     flexDirection: 'row',
-    minHeight: 52,
-  },
-  timelineMarker: {
-    width: 24,
     alignItems: 'center',
+    gap: spacing.md,
   },
   timelineDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginTop: 3,
-  },
-  timelineLine: {
-    width: 2,
-    flex: 1,
-    backgroundColor: '#CBD5E1',
-    marginTop: 2,
-    marginBottom: 2,
+    width: 10,
+    height: 10,
+    borderRadius: radii.full,
+    backgroundColor: colors.brand.primary,
   },
   timelineContent: {
     flex: 1,
-    paddingLeft: 10,
-    paddingBottom: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  timelineStatusTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+  timelineStatus: {
+    ...typography.bodyMedium,
   },
-  timelineDateText: {
+  timelineDate: {
+    ...typography.caption,
     fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  emptyHistoryText: {
-    fontSize: 14,
-    color: '#64748B',
-  },
-  notesNotice: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 10,
-  },
-  notesNoticeText: {
-    color: '#059669',
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  notesInput: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    minHeight: 100,
-    color: '#0F172A',
-    fontSize: 14,
-    marginBottom: 12,
-  },
-  saveNotesButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  saveNotesButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  dangerCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#FEE2E2',
-    alignItems: 'center',
-  },
-  deleteButton: {
-    paddingVertical: 8,
-  },
-  deleteButtonText: {
-    color: '#DC2626',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  candidateCvCard: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 12,
-    marginTop: 6,
-  },
-  candidateCvLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  candidateCvInfo: {
-    flex: 1,
-  },
-  candidateCvName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  candidateCvSize: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  viewCvButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#2563EB',
-    borderRadius: 8,
-    paddingVertical: 10,
-  },
-  viewCvButtonText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  noCvNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginTop: 6,
-  },
-  noCvText: {
-    fontSize: 13,
-    color: '#64748B',
-    fontStyle: 'italic',
   },
 });

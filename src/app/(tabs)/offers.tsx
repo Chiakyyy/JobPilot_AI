@@ -1,21 +1,32 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Link, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
+import {
+  AppCard,
+  EmptyState,
+  ErrorRetryCard,
+  FormInput,
+  PrimaryButton,
+  ScreenContainer,
+  SecondaryButton,
+  SkeletonCard,
+  StatusBadge,
+} from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useOffers } from '@/hooks/useOffers';
+import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/theme/tokens';
 import { JobOffer } from '@/types/database';
 
-// This screen presents the searchable and paginated job offers catalog in the shared marketplace.
+// Presents the searchable and paginated job offers catalog in the shared marketplace.
 export default function OffersScreen() {
   const router = useRouter();
   const { user } = useAuth();
@@ -35,12 +46,12 @@ export default function OffersScreen() {
   const totalCount = data?.count || 0;
   const totalPages = Math.ceil(totalCount / pageSize);
 
-  // This function navigates to the detailed view of a selected offer.
+  // Navigates to the detailed view of a selected offer.
   const handleSelectOffer = (id: string) => {
     router.push(`/offers/${id}` as never);
   };
 
-  // This function renders an individual job offer card item with creator attribution.
+  // Renders an individual job offer card item with company monogram and creator attribution.
   const renderItem = ({ item }: { item: JobOffer }) => {
     const formattedDate = new Date(item.created_at).toLocaleDateString('fr-FR', {
       day: 'numeric',
@@ -48,40 +59,61 @@ export default function OffersScreen() {
       year: 'numeric',
     });
     const isMine = item.user_id === user?.id;
+    const monogram = (item.company || 'E').trim().charAt(0).toUpperCase();
 
     return (
-      <Pressable style={styles.card} onPress={() => handleSelectOffer(item.id)}>
-        <View style={styles.cardHeader}>
-          <Text style={styles.companyName}>{item.company}</Text>
-          <Text style={styles.dateText}>{formattedDate}</Text>
-        </View>
-
-        <Text style={styles.jobTitle}>{item.title}</Text>
-        {item.location && <Text style={styles.locationText}>📍 {item.location}</Text>}
-
-        {isMine ? (
-          <View style={styles.mineBadge}>
-            <Text style={styles.mineBadgeText}>Publiée par vous</Text>
+      <Pressable
+        onPress={() => handleSelectOffer(item.id)}
+        style={({ pressed }) => [pressed && styles.pressedCard]}
+      >
+        <AppCard style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={styles.monogram}>
+              <Text style={styles.monogramText}>{monogram}</Text>
+            </View>
+            <View style={styles.cardHeaderText}>
+              <Text style={styles.companyName} numberOfLines={1}>
+                {item.company}
+              </Text>
+              <Text style={styles.jobTitle} numberOfLines={2}>
+                {item.title}
+              </Text>
+            </View>
+            <Text style={styles.dateText}>{formattedDate}</Text>
           </View>
-        ) : (
-          <View style={styles.otherBadge}>
-            <Text style={styles.otherBadgeText}>
-              Publiée par {item.poster?.display_name || 'un recruteur'}
+
+          <View style={styles.metaRow}>
+            {item.location ? (
+              <View style={styles.locationChip}>
+                <Ionicons name="location-outline" size={13} color={colors.neutral.textSecondary} />
+                <Text style={styles.locationText} numberOfLines={1}>
+                  {item.location}
+                </Text>
+              </View>
+            ) : null}
+
+            <StatusBadge
+              variant={isMine ? 'info' : 'neutral'}
+              label={
+                isMine
+                  ? 'Publiée par vous'
+                  : `Publiée par ${item.poster?.display_name || 'un recruteur'}`
+              }
+            />
+          </View>
+
+          {item.description ? (
+            <Text style={styles.snippetText} numberOfLines={2}>
+              {item.description}
             </Text>
-          </View>
-        )}
-
-        {item.description && (
-          <Text style={styles.snippetText} numberOfLines={2}>
-            {item.description}
-          </Text>
-        )}
+          ) : null}
+        </AppCard>
       </Pressable>
     );
   };
 
   return (
-    <View style={styles.container}>
+    <ScreenContainer scrollable={false} edges={['left', 'right']} contentContainerStyle={styles.container}>
       <View style={styles.topBar}>
         <View style={styles.segmentContainer}>
           <Pressable
@@ -89,7 +121,8 @@ export default function OffersScreen() {
             onPress={() => {
               setFilter('all');
               setPage(0);
-            }}>
+            }}
+          >
             <Text style={[styles.segmentText, filter === 'all' && styles.segmentTextActive]}>
               Toutes les offres
             </Text>
@@ -99,333 +132,228 @@ export default function OffersScreen() {
             onPress={() => {
               setFilter('mine');
               setPage(0);
-            }}>
+            }}
+          >
             <Text style={[styles.segmentText, filter === 'mine' && styles.segmentTextActive]}>
               Mes offres
             </Text>
           </Pressable>
         </View>
 
-        <TextInput
-          style={styles.searchInput}
+        <FormInput
           placeholder="Rechercher par titre ou entreprise..."
-          placeholderTextColor="#94A3B8"
           value={search}
           onChangeText={(text) => {
             setSearch(text);
             setPage(0);
           }}
           clearButtonMode="while-editing"
+          rightAccessory={
+            <Ionicons name="search-outline" size={18} color={colors.neutral.textMuted} />
+          }
         />
 
         <Link href="/offers/new" asChild>
-          <Pressable style={styles.addButton}>
-            <Text style={styles.addButtonText}>+ Publier une offre</Text>
-          </Pressable>
+          <PrimaryButton title="+ Publier une offre" onPress={() => {}} />
         </Link>
       </View>
 
       {isLoading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color="#2563EB" />
-          <Text style={styles.loadingText}>Chargement des offres...</Text>
+        <View style={styles.skeletonList}>
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
         </View>
       ) : isError ? (
-        <View style={styles.centerBox}>
-          <Text style={styles.errorTitle}>Erreur de chargement</Text>
-          <Text style={styles.errorText}>
-            {error instanceof Error ? error.message : 'Impossible de récupérer les offres.'}
-          </Text>
-          <Pressable style={styles.retryButton} onPress={() => refetch()}>
-            <Text style={styles.retryButtonText}>Réessayer</Text>
-          </Pressable>
-        </View>
+        <ErrorRetryCard
+          title="Erreur de chargement"
+          message={
+            error instanceof Error ? error.message : 'Impossible de récupérer les offres.'
+          }
+          onRetry={() => {
+            void refetch();
+          }}
+        />
       ) : offers.length === 0 ? (
-        <View style={styles.centerBox}>
-          <Text style={styles.emptyIcon}>💼</Text>
-          <Text style={styles.emptyTitle}>
-            {filter === 'mine' ? 'Aucune offre publiée par vous' : 'Aucune offre enregistrée'}
-          </Text>
-          <Text style={styles.emptySubtitle}>
-            {search.trim()
+        <EmptyState
+          icon="briefcase-outline"
+          title={
+            filter === 'mine' ? 'Aucune offre publiée par vous' : 'Aucune offre enregistrée'
+          }
+          description={
+            search.trim()
               ? 'Aucun résultat ne correspond à votre recherche.'
               : filter === 'mine'
               ? 'Vous n’avez pas encore publié d’offre d’emploi sur la plateforme.'
-              : 'Commencez à explorer les opportunités ou publiez une première annonce.'}
-          </Text>
-          <Link href="/offers/new" asChild>
-            <Pressable style={styles.emptyCtaButton}>
-              <Text style={styles.emptyCtaButtonText}>+ Publier une offre</Text>
-            </Pressable>
-          </Link>
-        </View>
+              : 'Commencez à explorer les opportunités ou publiez une première annonce.'
+          }
+          actionLabel="+ Publier une offre"
+          onAction={() => router.push('/offers/new')}
+        />
       ) : (
-        <>
-          <FlatList
-            data={offers}
-            keyExtractor={(item) => item.id}
-            renderItem={renderItem}
-            contentContainerStyle={styles.listContent}
-            refreshControl={
-              <RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} />
-            }
-          />
-
-          {totalPages > 1 && (
-            <View style={styles.paginationRow}>
-              <Pressable
-                style={[styles.pageButton, page === 0 && styles.pageButtonDisabled]}
-                disabled={page === 0}
-                onPress={() => setPage((p) => Math.max(0, p - 1))}>
-                <Text style={styles.pageButtonText}>Précédent</Text>
-              </Pressable>
-              <Text style={styles.pageInfoText}>
-                Page {page + 1} sur {totalPages}
-              </Text>
-              <Pressable
-                style={[
-                  styles.pageButton,
-                  page >= totalPages - 1 && styles.pageButtonDisabled,
-                ]}
-                disabled={page >= totalPages - 1}
-                onPress={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>
-                <Text style={styles.pageButtonText}>Suivant</Text>
-              </Pressable>
-            </View>
-          )}
-        </>
+        <FlatList
+          data={offers}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => {
+                void refetch();
+              }}
+              tintColor={colors.brand.primary}
+              colors={[colors.brand.primary]}
+            />
+          }
+          ListFooterComponent={
+            totalPages > 1 ? (
+              <View style={styles.paginationRow}>
+                <SecondaryButton
+                  title="Précédent"
+                  disabled={page === 0}
+                  onPress={() => setPage((p) => Math.max(0, p - 1))}
+                  style={styles.pageBtn}
+                />
+                <Text style={styles.pageIndicator}>
+                  Page {page + 1} / {totalPages}
+                </Text>
+                <SecondaryButton
+                  title="Suivant"
+                  disabled={page + 1 >= totalPages}
+                  onPress={() => setPage((p) => p + 1)}
+                  style={styles.pageBtn}
+                />
+              </View>
+            ) : undefined
+          }
+        />
       )}
-    </View>
+    </ScreenContainer>
   );
 }
 
-// This stylesheet defines display parameters for the job offers screen.
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+    paddingTop: spacing.sm,
+    gap: spacing.md,
   },
   topBar: {
-    padding: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    gap: 12,
+    gap: spacing.sm,
   },
   segmentContainer: {
     flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
-    borderRadius: 10,
-    padding: 4,
+    backgroundColor: colors.neutral.surfaceMuted,
+    borderRadius: radii.md,
+    padding: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.neutral.border,
   },
   segmentButton: {
     flex: 1,
-    paddingVertical: 8,
+    minHeight: TOUCH_TARGET_MIN - 6,
+    borderRadius: radii.sm,
     alignItems: 'center',
-    borderRadius: 8,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
   },
   segmentButtonActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
+    backgroundColor: colors.neutral.surface,
   },
   segmentText: {
     fontSize: 13,
-    fontWeight: '500',
-    color: '#64748B',
+    fontWeight: '600',
+    color: colors.neutral.textSecondary,
   },
   segmentTextActive: {
-    color: '#0F172A',
+    color: colors.brand.primary,
     fontWeight: '700',
   },
-  searchInput: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    minHeight: 44,
-    fontSize: 14,
-    color: '#0F172A',
-  },
-  addButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  addButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
+  skeletonList: {
+    gap: spacing.md,
   },
   listContent: {
-    padding: 16,
-    gap: 12,
+    gap: spacing.md,
+    paddingBottom: spacing.xxxl,
+  },
+  pressedCard: {
+    opacity: 0.9,
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-    marginBottom: 4,
+    gap: spacing.sm,
   },
   cardHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
+  monogram: {
+    width: 42,
+    height: 42,
+    borderRadius: radii.md,
+    backgroundColor: colors.brand.primaryLight,
+    borderWidth: 1,
+    borderColor: colors.brand.primaryBorder,
     alignItems: 'center',
-    marginBottom: 4,
+    justifyContent: 'center',
+  },
+  monogramText: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.brand.primary,
+  },
+  cardHeaderText: {
+    flex: 1,
+    gap: 2,
   },
   companyName: {
-    fontSize: 13,
+    ...typography.caption,
     fontWeight: '600',
-    color: '#2563EB',
-    textTransform: 'uppercase',
+    color: colors.brand.primary,
+  },
+  jobTitle: {
+    ...typography.h3,
   },
   dateText: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.neutral.textMuted,
   },
-  jobTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 4,
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  locationChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.neutral.surfaceMuted,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.full,
   },
   locationText: {
-    fontSize: 13,
-    color: '#475569',
-    marginBottom: 6,
-  },
-  mineBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#EFF6FF',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    marginBottom: 8,
-  },
-  mineBadgeText: {
-    color: '#2563EB',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  otherBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#F1F5F9',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    marginBottom: 8,
-  },
-  otherBadgeText: {
-    color: '#64748B',
-    fontSize: 11,
+    fontSize: 12,
+    color: colors.neutral.textSecondary,
     fontWeight: '500',
   },
   snippetText: {
-    fontSize: 13,
-    color: '#64748B',
-    lineHeight: 18,
-  },
-  centerBox: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#64748B',
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#DC2626',
-    marginBottom: 8,
-  },
-  errorText: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  retryButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-  },
-  retryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  emptyIcon: {
-    fontSize: 40,
-    marginBottom: 12,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: '#64748B',
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  emptyCtaButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-  },
-  emptyCtaButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
+    ...typography.caption,
   },
   paginationRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 14,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    justifyContent: 'space-between',
+    marginTop: spacing.sm,
+    gap: spacing.sm,
   },
-  pageButton: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+  pageBtn: {
+    minWidth: 100,
   },
-  pageButtonDisabled: {
-    opacity: 0.4,
-  },
-  pageButtonText: {
-    color: '#2563EB',
+  pageIndicator: {
+    ...typography.caption,
     fontWeight: '600',
-    fontSize: 13,
-  },
-  pageInfoText: {
-    fontSize: 13,
-    color: '#64748B',
-    fontWeight: '500',
   },
 });

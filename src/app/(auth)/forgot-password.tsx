@@ -1,23 +1,22 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
 import React, { useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import {
+  AppCard,
+  FormInput,
+  PrimaryButton,
+  ScreenContainer,
+  SecondaryButton,
+} from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { ForgotPasswordFormData, forgotPasswordSchema } from '@/lib/validations/auth';
+import { colors, radii, spacing, typography } from '@/theme/tokens';
 
-// This component provides the password reset request screen.
+// Provides the password reset request screen.
 export default function ForgotPasswordScreen() {
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -33,7 +32,7 @@ export default function ForgotPasswordScreen() {
     },
   });
 
-  // This function requests a password recovery email without leaking account existence.
+  // Requests a password recovery email without leaking account existence.
   const onSubmit = async (values: ForgotPasswordFormData) => {
     try {
       setErrorMessage(null);
@@ -55,226 +54,165 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.keyboardView}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <View style={styles.card}>
-          <View style={styles.header}>
-            <Text style={styles.brandTitle}>JobPilot AI</Text>
-            <Text style={styles.screenTitle}>Mot de passe oublié</Text>
-            <Text style={styles.subtitle}>
-              Recevez les instructions de réinitialisation par e-mail
-            </Text>
-          </View>
+    <ScreenContainer keyboardAvoiding contentContainerStyle={styles.scrollContent}>
+      <View style={styles.brandHeader}>
+        <View style={styles.emblem}>
+          <Ionicons name="key-outline" size={26} color={colors.neutral.textInverse} />
+        </View>
+        <Text style={styles.brandTitle}>JobPilot AI</Text>
+      </View>
 
-          {isSuccess ? (
-            <View style={styles.successBox}>
-              <Text style={styles.successTitle}>E-mail envoyé</Text>
-              <Text style={styles.successDescription}>
-                Si cette adresse est enregistrée, vous recevrez un e-mail avec les instructions pour
-                réinitialiser votre mot de passe d’ici quelques instants.
-              </Text>
+      <AppCard style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.screenTitle}>Mot de passe oublié</Text>
+          <Text style={styles.subtitle}>
+            Recevez les instructions de réinitialisation par e-mail
+          </Text>
+        </View>
+
+        {isSuccess ? (
+          <View style={styles.successBox}>
+            <View style={styles.successIcon}>
+              <Ionicons name="checkmark-circle" size={28} color={colors.semantic.successText} />
+            </View>
+            <Text style={styles.successTitle}>E-mail envoyé</Text>
+            <Text style={styles.successDescription}>
+              Si cette adresse est enregistrée, vous recevrez un e-mail avec les instructions pour
+              réinitialiser votre mot de passe d’ici quelques instants.
+            </Text>
+            <Link href="/(auth)/login" asChild>
+              <SecondaryButton title="Retour à la connexion" onPress={() => {}} style={styles.backBtn} />
+            </Link>
+          </View>
+        ) : (
+          <>
+            {errorMessage ? (
+              <View style={styles.errorBanner}>
+                <Ionicons name="alert-circle" size={18} color={colors.semantic.errorText} />
+                <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              </View>
+            ) : null}
+
+            <Controller
+              control={control}
+              name="email"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <FormInput
+                  label="Adresse e-mail"
+                  placeholder="nom@exemple.fr"
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  onBlur={onBlur}
+                  onChangeText={onChange}
+                  value={value}
+                  editable={!isSubmitting}
+                  error={errors.email?.message}
+                />
+              )}
+            />
+
+            <PrimaryButton
+              title="Envoyer les instructions"
+              onPress={() => handleSubmit(onSubmit)()}
+              loading={isSubmitting}
+            />
+
+            <View style={styles.footerRow}>
               <Link href="/(auth)/login" asChild>
-                <Pressable style={styles.backButton}>
-                  <Text style={styles.backButtonText}>Retour à la connexion</Text>
+                <Pressable hitSlop={8}>
+                  <Text style={styles.backLink}>Retour à la connexion</Text>
                 </Pressable>
               </Link>
             </View>
-          ) : (
-            <>
-              {errorMessage && (
-                <View style={styles.errorBanner}>
-                  <Text style={styles.errorBannerText}>{errorMessage}</Text>
-                </View>
-              )}
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Adresse e-mail</Text>
-                <Controller
-                  control={control}
-                  name="email"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <TextInput
-                      style={[styles.input, errors.email && styles.inputError]}
-                      placeholder="nom@exemple.fr"
-                      placeholderTextColor="#94A3B8"
-                      autoCapitalize="none"
-                      keyboardType="email-address"
-                      autoComplete="email"
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value}
-                      editable={!isSubmitting}
-                    />
-                  )}
-                />
-                {errors.email && <Text style={styles.fieldError}>{errors.email.message}</Text>}
-              </View>
-
-              <Pressable
-                style={[styles.submitButton, isSubmitting && styles.buttonDisabled]}
-                onPress={() => handleSubmit(onSubmit)()}
-                disabled={isSubmitting}>
-                {isSubmitting ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.submitButtonText}>Envoyer les instructions</Text>
-                )}
-              </Pressable>
-
-              <View style={styles.footerRow}>
-                <Link href="/(auth)/login" asChild>
-                  <Pressable hitSlop={8}>
-                    <Text style={styles.backLink}>Retour à la connexion</Text>
-                  </Pressable>
-                </Link>
-              </View>
-            </>
-          )}
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          </>
+        )}
+      </AppCard>
+    </ScreenContainer>
   );
 }
 
-// This stylesheet provides styles for the password recovery interface.
 const styles = StyleSheet.create({
-  keyboardView: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 20,
+    paddingVertical: spacing.xxl,
   },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  header: {
-    marginBottom: 20,
+  brandHeader: {
     alignItems: 'center',
+    marginBottom: spacing.xl,
+  },
+  emblem: {
+    width: 56,
+    height: 56,
+    borderRadius: radii.lg,
+    backgroundColor: colors.brand.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
   },
   brandTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#2563EB',
-    marginBottom: 6,
-    textAlign: 'center',
+    ...typography.display,
+    color: colors.brand.primary,
+  },
+  card: {
+    gap: spacing.lg,
+  },
+  cardHeader: {
+    gap: spacing.xs,
   },
   screenTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginBottom: 4,
-    textAlign: 'center',
+    ...typography.h1,
   },
   subtitle: {
-    fontSize: 14,
-    color: '#475569',
-    textAlign: 'center',
+    ...typography.caption,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.semantic.errorBg,
+    borderWidth: 1,
+    borderColor: colors.semantic.errorBorder,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.semantic.errorText,
+    fontWeight: '500',
   },
   successBox: {
     alignItems: 'center',
-    paddingVertical: 12,
+    gap: spacing.md,
+  },
+  successIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: radii.full,
+    backgroundColor: colors.semantic.successBg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   successTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#059669',
-    marginBottom: 10,
+    ...typography.h2,
+    color: colors.semantic.successText,
   },
   successDescription: {
-    fontSize: 14,
-    color: '#0F172A',
+    ...typography.body,
+    color: colors.neutral.textSecondary,
     textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 24,
   },
-  backButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    paddingVertical: 13,
-    paddingHorizontal: 24,
-  },
-  backButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  errorBanner: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#F87171',
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 16,
-  },
-  errorBannerText: {
-    color: '#B91C1C',
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  formGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#0F172A',
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 48,
-    fontSize: 15,
-    color: '#0F172A',
-  },
-  inputError: {
-    borderColor: '#EF4444',
-  },
-  fieldError: {
-    color: '#DC2626',
-    fontSize: 12,
-    marginTop: 6,
-  },
-  submitButton: {
-    backgroundColor: '#2563EB',
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  submitButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
+  backBtn: {
+    width: '100%',
   },
   footerRow: {
     alignItems: 'center',
-    marginTop: 20,
   },
   backLink: {
-    fontSize: 14,
-    color: '#2563EB',
-    fontWeight: '500',
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.brand.primary,
   },
 });
