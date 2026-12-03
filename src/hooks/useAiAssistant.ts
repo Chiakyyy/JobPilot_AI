@@ -81,12 +81,12 @@ async function extractFunctionErrorMessage(err: unknown, defaultMessage: string)
   return parseFunctionError(rawMessage, defaultMessage);
 }
 
-// This hook retrieves the remaining daily quota counters for the authenticated user.
+// Retrieves the remaining daily quota counters and ui flag for the authenticated user.
 export function useAiQuota() {
   const { user } = useAuth();
-  const isQuotaEnabled = process.env.EXPO_PUBLIC_ENABLE_AI_QUOTA === 'true';
+  const isQuotaUiEnabled = process.env.EXPO_PUBLIC_ENABLE_AI_QUOTA === 'true';
 
-  return useQuery<AiQuotaInfo>({
+  const query = useQuery<AiQuotaInfo>({
     queryKey: ['ai-quota', user?.id],
     queryFn: async (): Promise<AiQuotaInfo> => {
       if (!user?.id) {
@@ -97,7 +97,7 @@ export function useAiQuota() {
           interviewPrepUsed: 0,
           interviewPrepMax: 5,
           interviewPrepRemaining: 5,
-          isUnlimited: !isQuotaEnabled,
+          isUnlimited: !isQuotaUiEnabled,
         };
       }
 
@@ -118,7 +118,7 @@ export function useAiQuota() {
           interviewPrepUsed: 0,
           interviewPrepMax: 5,
           interviewPrepRemaining: 5,
-          isUnlimited: !isQuotaEnabled,
+          isUnlimited: !isQuotaUiEnabled,
         };
       }
 
@@ -133,12 +133,17 @@ export function useAiQuota() {
         interviewPrepUsed: interviewUsed,
         interviewPrepMax: 5,
         interviewPrepRemaining: Math.max(0, 5 - interviewUsed),
-        isUnlimited: !isQuotaEnabled,
+        isUnlimited: !isQuotaUiEnabled,
       };
     },
     enabled: Boolean(user?.id),
     staleTime: 1000 * 30,
   });
+
+  return {
+    ...query,
+    isQuotaUiEnabled,
+  };
 }
 
 // This hook executes cv to job offer alignment analysis through the authenticated edge function.

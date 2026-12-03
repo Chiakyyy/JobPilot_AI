@@ -34,7 +34,7 @@ export default function AiAnalysisScreen() {
 
   const { data: offer, isLoading: isOfferLoading } = useOffer(offerId);
   const { data: userCv, isLoading: isCvLoading } = useUserCv();
-  const { data: quota, refetch: refetchQuota } = useAiQuota();
+  const { data: quota, isQuotaUiEnabled, refetch: refetchQuota } = useAiQuota();
 
   const { mutateAsync: analyzeCv, isPending } = useAnalyzeCvOffer();
 
@@ -108,7 +108,7 @@ export default function AiAnalysisScreen() {
     );
   }
 
-  const isUnlimited = quota?.isUnlimited ?? true;
+  const isUnlimited = !isQuotaUiEnabled || Boolean(quota?.isUnlimited);
   const remainingQuota = quota?.cvAnalysisRemaining ?? 3;
   const isQuotaExhausted = !isUnlimited && remainingQuota <= 0;
 
@@ -124,7 +124,7 @@ export default function AiAnalysisScreen() {
           label={
             isUnlimited
               ? 'Mode test illimité'
-              : `Analyses restantes aujourd'hui : ${remainingQuota} / 3`
+              : `${remainingQuota} / 3 analyses restantes aujourd'hui`
           }
         />
       </AppCard>
@@ -151,6 +151,15 @@ export default function AiAnalysisScreen() {
               J’accepte l’envoi de mon CV et de l’offre pour cette analyse.
             </Text>
           </View>
+
+          {isQuotaExhausted ? (
+            <View style={styles.errorBanner}>
+              <Ionicons name="alert-circle" size={18} color={colors.semantic.errorText} />
+              <Text style={styles.errorBannerText}>
+                Limite quotidienne atteinte — réessayez demain
+              </Text>
+            </View>
+          ) : null}
 
           {errorMessage ? (
             <View style={styles.errorBanner}>

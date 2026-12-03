@@ -41,7 +41,7 @@ export default function AiInterviewScreen() {
 
   const { data: offer, isLoading: isOfferLoading } = useOffer(offerId);
   const { data: userCv, isLoading: isCvLoading } = useUserCv();
-  const { data: quota, refetch: refetchQuota } = useAiQuota();
+  const { data: quota, isQuotaUiEnabled, refetch: refetchQuota } = useAiQuota();
 
   const { mutateAsync: generatePrep, isPending } = useGenerateInterviewPrep();
 
@@ -125,7 +125,7 @@ export default function AiInterviewScreen() {
     );
   }
 
-  const isUnlimited = quota?.isUnlimited ?? true;
+  const isUnlimited = !isQuotaUiEnabled || Boolean(quota?.isUnlimited);
   const remainingQuota = quota?.interviewPrepRemaining ?? 5;
   const isQuotaExhausted = !isUnlimited && remainingQuota <= 0;
 
@@ -147,7 +147,7 @@ export default function AiInterviewScreen() {
           label={
             isUnlimited
               ? 'Mode test illimité'
-              : `Préparations restantes aujourd'hui : ${remainingQuota} / 5`
+              : `${remainingQuota} / 5 préparations restantes aujourd'hui`
           }
         />
       </AppCard>
@@ -188,6 +188,15 @@ export default function AiInterviewScreen() {
               J’accepte l’envoi de l’offre{includeCv && userCv ? ' et de mon CV' : ''} à l’assistant IA.
             </Text>
           </View>
+
+          {isQuotaExhausted ? (
+            <View style={styles.errorBanner}>
+              <Ionicons name="alert-circle" size={18} color={colors.semantic.errorText} />
+              <Text style={styles.errorBannerText}>
+                Limite quotidienne atteinte — réessayez demain
+              </Text>
+            </View>
+          ) : null}
 
           {errorMessage ? (
             <View style={styles.errorBanner}>
