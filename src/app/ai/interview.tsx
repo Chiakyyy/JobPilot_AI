@@ -251,6 +251,9 @@ export default function AiInterviewScreen() {
                 <AppCard style={styles.questionCard}>
                   <View style={styles.questionTop}>
                     <View style={styles.questionBadges}>
+                      <View style={styles.numberBadge}>
+                        <Text style={styles.numberBadgeText}>{idx + 1}</Text>
+                      </View>
                       <StatusBadge
                         variant={item.category === 'RH' ? 'interview' : 'info'}
                         label={item.category}
@@ -268,10 +271,10 @@ export default function AiInterviewScreen() {
 
                   {isExpanded ? (
                     <View style={styles.expandedBody}>
-                      <Text style={styles.rationaleTitle}>Objectif de la question</Text>
+                      <Text style={styles.rationaleTitle}>Pourquoi cette question</Text>
                       <Text style={styles.rationaleText}>{item.rationale}</Text>
 
-                      <Text style={styles.guidelinesTitle}>Points clés de réponse</Text>
+                      <Text style={styles.guidelinesTitle}>Pistes de réponse</Text>
                       {item.answer_guidelines.map((guide, gIdx) => (
                         <View key={gIdx} style={styles.bulletItem}>
                           <Text style={styles.bulletSymbol}>▸</Text>
@@ -408,7 +411,23 @@ const styles = StyleSheet.create({
   questionBadges: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'center',
     gap: spacing.xs,
+  },
+  numberBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: radii.full,
+    backgroundColor: colors.brand.primaryLight,
+    borderWidth: 1,
+    borderColor: colors.brand.primaryBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  numberBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.brand.primary,
   },
   questionText: {
     ...typography.bodyMedium,

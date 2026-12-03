@@ -59,7 +59,8 @@ export const profileSchema = z.object({
   display_name: z
     .string()
     .min(2, 'Le nom affiché doit contenir au moins 2 caractères')
-    .max(100, 'Le nom affiché ne peut pas dépasser 100 caractères'),
+    .max(100, 'Le nom affiché ne peut pas dépasser 100 caractères')
+    .regex(/^[^0-9]+$/, 'Le nom complet ne doit pas contenir de chiffres.'),
   target_role: z
     .string()
     .min(2, 'Le titre recherché doit contenir au moins 2 caractères'),

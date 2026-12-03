@@ -232,6 +232,80 @@ export default function ApplicationDetailScreen() {
         ) : null}
       </AppCard>
 
+      <AppCard style={styles.stepperCard}>
+        <Text style={styles.stepperTitle}>Progression</Text>
+        <View style={styles.stepperRow}>
+          {[
+            {
+              key: 'Applied',
+              label: 'Postulé',
+              active:
+                application.status === 'Applied' ||
+                application.status === 'Interview' ||
+                application.status === 'Offer' ||
+                application.status === 'Rejected',
+            },
+            {
+              key: 'Interview',
+              label: 'Entretien',
+              active:
+                application.status === 'Interview' ||
+                application.status === 'Offer' ||
+                application.status === 'Rejected',
+            },
+            {
+              key: 'Outcome',
+              label: application.status === 'Rejected' ? 'Refusée' : 'Offre',
+              active: application.status === 'Offer' || application.status === 'Rejected',
+              isRejected: application.status === 'Rejected',
+            },
+          ].map((step, index, arr) => (
+            <React.Fragment key={step.key}>
+              <View style={styles.stepItem}>
+                <View
+                  style={[
+                    styles.stepCircle,
+                    step.active &&
+                      (step.isRejected ? styles.stepCircleRejected : styles.stepCircleActive),
+                  ]}
+                >
+                  <Ionicons
+                    name={
+                      step.isRejected
+                        ? 'close'
+                        : step.active
+                        ? 'checkmark'
+                        : 'ellipse-outline'
+                    }
+                    size={14}
+                    color={
+                      step.active ? colors.neutral.textInverse : colors.neutral.textMuted
+                    }
+                  />
+                </View>
+                <Text
+                  style={[
+                    styles.stepLabel,
+                    step.active &&
+                      (step.isRejected ? styles.stepLabelRejected : styles.stepLabelActive),
+                  ]}
+                >
+                  {step.label}
+                </Text>
+              </View>
+              {index < arr.length - 1 ? (
+                <View
+                  style={[
+                    styles.stepConnector,
+                    arr[index + 1].active && styles.stepConnectorActive,
+                  ]}
+                />
+              ) : null}
+            </React.Fragment>
+          ))}
+        </View>
+      </AppCard>
+
       <AppCard
         style={{
           ...styles.consultationBanner,
@@ -343,16 +417,26 @@ export default function ApplicationDetailScreen() {
         <AppCard style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Historique</Text>
           <View style={styles.timeline}>
-            {application.status_history.map((entry, idx) => {
+            {application.status_history.map((entry, idx, arr) => {
               const cfg = STATUS_OPTIONS.find((s) => s.value === entry.status);
               const dateStr = new Date(entry.changed_at).toLocaleDateString('fr-FR', {
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric',
               });
+              const isLast = idx === arr.length - 1;
               return (
                 <View key={idx} style={styles.timelineItem}>
-                  <View style={styles.timelineDot} />
+                  <View style={styles.timelineRail}>
+                    <View
+                      style={[
+                        styles.timelineDot,
+                        entry.status === 'Rejected' && styles.timelineDotRejected,
+                        entry.status === 'Offer' && styles.timelineDotOffer,
+                      ]}
+                    />
+                    {!isLast ? <View style={styles.timelineLine} /> : null}
+                  </View>
                   <View style={styles.timelineContent}>
                     <Text style={styles.timelineStatus}>
                       {cfg ? cfg.label : entry.status}
@@ -493,25 +577,99 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.semantic.successText,
   },
-  timeline: {
+  stepperCard: {
     gap: spacing.md,
+  },
+  stepperTitle: {
+    ...typography.h3,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  stepItem: {
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  stepCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: radii.full,
+    backgroundColor: colors.neutral.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.neutral.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepCircleActive: {
+    backgroundColor: colors.brand.primary,
+    borderColor: colors.brand.primary,
+  },
+  stepCircleRejected: {
+    backgroundColor: colors.semantic.errorText,
+    borderColor: colors.semantic.errorText,
+  },
+  stepLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.neutral.textMuted,
+  },
+  stepLabelActive: {
+    color: colors.brand.primary,
+    fontWeight: '700',
+  },
+  stepLabelRejected: {
+    color: colors.semantic.errorText,
+    fontWeight: '700',
+  },
+  stepConnector: {
+    flex: 1,
+    height: 2,
+    backgroundColor: colors.neutral.border,
+    marginHorizontal: spacing.xs,
+    marginBottom: spacing.lg,
+  },
+  stepConnectorActive: {
+    backgroundColor: colors.brand.primary,
+  },
+  timeline: {
+    gap: 0,
   },
   timelineItem: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: spacing.md,
   },
+  timelineRail: {
+    alignItems: 'center',
+    width: 14,
+  },
   timelineDot: {
-    width: 10,
-    height: 10,
+    width: 12,
+    height: 12,
     borderRadius: radii.full,
     backgroundColor: colors.brand.primary,
+    marginTop: 4,
+  },
+  timelineDotOffer: {
+    backgroundColor: colors.semantic.successText,
+  },
+  timelineDotRejected: {
+    backgroundColor: colors.semantic.errorText,
+  },
+  timelineLine: {
+    width: 2,
+    height: 24,
+    backgroundColor: colors.neutral.border,
+    marginVertical: 2,
   },
   timelineContent: {
     flex: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingBottom: spacing.md,
   },
   timelineStatus: {
     ...typography.bodyMedium,

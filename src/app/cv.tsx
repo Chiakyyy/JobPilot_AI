@@ -146,7 +146,7 @@ export default function CvManagementScreen() {
           </View>
 
           <PrimaryButton
-            title="Aperçu du document (5 min)"
+            title="Ouvrir le PDF"
             loading={isOpeningUrl}
             disabled={isBusy}
             onPress={handlePreviewCv}
@@ -154,7 +154,7 @@ export default function CvManagementScreen() {
           />
 
           <SecondaryButton
-            title="Remplacer le CV"
+            title="Remplacer"
             loading={isUploading}
             disabled={isBusy}
             onPress={handleUploadOrReplace}
@@ -162,7 +162,7 @@ export default function CvManagementScreen() {
           />
 
           <SecondaryButton
-            title="Supprimer le CV"
+            title="Supprimer"
             destructive
             loading={isDeleting}
             disabled={isBusy}

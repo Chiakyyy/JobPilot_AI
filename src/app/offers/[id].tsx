@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AppCard,
@@ -45,6 +46,7 @@ const STATUS_BADGE_MAP: Record<ApplicationStatus, StatusBadgeVariant> = {
 // Displays complete details, creator actions, and received applicants for a job offer.
 export default function OfferDetailScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const searchParams = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(searchParams.id) ? searchParams.id[0] : searchParams.id;
   const { user } = useAuth();
@@ -399,6 +401,45 @@ export default function OfferDetailScreen() {
         ) : null}
       </ScreenContainer>
 
+      <View style={[styles.stickyBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+        {!isOwner ? (
+          <PrimaryButton
+            title={existingApp?.id ? 'Voir ma candidature' : 'Postuler'}
+            loading={isCreating}
+            onPress={handleApplicationAction}
+            style={styles.stickyPrimaryBtn}
+          />
+        ) : null}
+
+        <SecondaryButton
+          title="Analyser"
+          onPress={() => {
+            if (normalizedOfferId) {
+              router.push({
+                pathname: '/ai/analysis',
+                params: { offerId: normalizedOfferId },
+              } as never);
+            }
+          }}
+          icon={<Ionicons name="sparkles" size={16} color={colors.brand.primary} />}
+          style={styles.stickyAiBtn}
+        />
+
+        <SecondaryButton
+          title="Entretien"
+          onPress={() => {
+            if (normalizedOfferId) {
+              router.push({
+                pathname: '/ai/interview',
+                params: { offerId: normalizedOfferId },
+              } as never);
+            }
+          }}
+          icon={<Ionicons name="chatbubbles-outline" size={16} color={colors.brand.primary} />}
+          style={styles.stickyAiBtn}
+        />
+      </View>
+
       <Modal visible={isEditing} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -475,6 +516,27 @@ export default function OfferDetailScreen() {
 const styles = StyleSheet.create({
   content: {
     gap: spacing.md,
+    paddingBottom: 110,
+  },
+  stickyBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    backgroundColor: colors.neutral.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral.border,
+  },
+  stickyPrimaryBtn: {
+    flex: 1.4,
+  },
+  stickyAiBtn: {
+    flex: 1,
   },
   headerCard: {
     gap: spacing.md,

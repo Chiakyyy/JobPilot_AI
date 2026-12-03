@@ -15,10 +15,13 @@ import {
   AppCard,
   ErrorRetryCard,
   FormInput,
+  LocationAutocomplete,
   PrimaryButton,
   ScreenContainer,
   SecondaryButton,
+  SelectDropdown,
   SkeletonCard,
+  SkillTagAutocomplete,
   StatusBadge,
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
@@ -27,6 +30,14 @@ import { supabase } from '@/lib/supabase';
 import { ProfileFormData, profileSchema } from '@/lib/validations/auth';
 import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/theme/tokens';
 import { Profile } from '@/types/database';
+
+const EXPERIENCE_LEVEL_OPTIONS = [
+  'Étudiant / Stage',
+  'Junior (0 – 2 ans)',
+  'Confirmé (2 – 5 ans)',
+  'Senior (5 – 8 ans)',
+  'Expert / Lead (8+ ans)',
+];
 
 // Provides the candidate profile screen with editing, quick navigation, and logout capabilities.
 export default function ProfileScreen() {
@@ -321,7 +332,7 @@ export default function ProfileScreen() {
               label="Nom complet"
               placeholder="ex. Alex Martin"
               onBlur={onBlur}
-              onChangeText={onChange}
+              onChangeText={(text) => onChange(text.replace(/[0-9]/g, ''))}
               value={value || ''}
               error={errors.display_name?.message}
             />
@@ -347,9 +358,9 @@ export default function ProfileScreen() {
           control={control}
           name="location"
           render={({ field: { onChange, onBlur, value } }) => (
-            <FormInput
+            <LocationAutocomplete
               label="Localisation"
-              placeholder="ex. Paris, Lyon / Télétravail"
+              placeholder="ex. Casablanca, Maroc ou Télétravail"
               onBlur={onBlur}
               onChangeText={onChange}
               value={value || ''}
@@ -361,13 +372,13 @@ export default function ProfileScreen() {
         <Controller
           control={control}
           name="experience_level"
-          render={({ field: { onChange, onBlur, value } }) => (
-            <FormInput
+          render={({ field: { onChange, value } }) => (
+            <SelectDropdown
               label="Niveau d’expérience"
-              placeholder="ex. Junior (2 ans), Senior (5+ ans)"
-              onBlur={onBlur}
-              onChangeText={onChange}
+              placeholder="Sélectionner votre niveau"
+              options={EXPERIENCE_LEVEL_OPTIONS}
               value={value || ''}
+              onSelect={onChange}
               error={errors.experience_level?.message}
             />
           )}
@@ -376,13 +387,11 @@ export default function ProfileScreen() {
         <Controller
           control={control}
           name="skills"
-          render={({ field: { onChange, onBlur, value } }) => (
-            <FormInput
-              label="Compétences (séparées par des virgules)"
-              placeholder="ex. TypeScript, React Native, Supabase"
-              onBlur={onBlur}
-              onChangeText={onChange}
+          render={({ field: { onChange, value } }) => (
+            <SkillTagAutocomplete
+              label="Compétences"
               value={value || ''}
+              onChange={onChange}
               error={errors.skills?.message}
             />
           )}

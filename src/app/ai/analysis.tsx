@@ -169,6 +169,24 @@ export default function AiAnalysisScreen() {
         </AppCard>
       ) : (
         <View style={styles.resultsContainer}>
+          <AppCard style={styles.overviewCard}>
+            <Text style={styles.overviewTitle}>Synthèse de correspondance</Text>
+            <View style={styles.overviewRow}>
+              <View style={[styles.overviewStat, styles.overviewStatMatched]}>
+                <Text style={styles.overviewValueMatched}>
+                  {analysisResult.matched_skills.length}
+                </Text>
+                <Text style={styles.overviewLabelMatched}>Compétences confirmées</Text>
+              </View>
+              <View style={[styles.overviewStat, styles.overviewStatMissing]}>
+                <Text style={styles.overviewValueMissing}>
+                  {analysisResult.missing_skills.length}
+                </Text>
+                <Text style={styles.overviewLabelMissing}>Compétences manquantes</Text>
+              </View>
+            </View>
+          </AppCard>
+
           <AppCard style={styles.sectionCard}>
             <View style={styles.sectionHeader}>
               <Ionicons name="checkmark-circle" size={19} color={colors.semantic.successText} />
@@ -205,7 +223,7 @@ export default function AiAnalysisScreen() {
             )}
           </AppCard>
 
-          <AppCard style={styles.sectionCard}>
+          <AppCard style={{ ...styles.sectionCard, ...styles.strengthsCard }}>
             <Text style={styles.sectionTitle}>Points forts du profil</Text>
             {analysisResult.strengths.map((point, index) => (
               <View key={index} style={styles.bulletItem}>
@@ -215,7 +233,7 @@ export default function AiAnalysisScreen() {
             ))}
           </AppCard>
 
-          <AppCard style={styles.sectionCard}>
+          <AppCard style={{ ...styles.sectionCard, ...styles.gapsCard }}>
             <Text style={styles.sectionTitle}>Écarts et points de vigilance</Text>
             {analysisResult.gaps_and_risks.map((gap, index) => (
               <View key={index} style={styles.bulletItem}>
@@ -225,7 +243,7 @@ export default function AiAnalysisScreen() {
             ))}
           </AppCard>
 
-          <AppCard style={styles.sectionCard}>
+          <AppCard style={{ ...styles.sectionCard, ...styles.actionsCard }}>
             <Text style={styles.sectionTitle}>Actions recommandées</Text>
             {analysisResult.actionable_recommendations.map((action, index) => (
               <View key={index} style={styles.bulletItem}>
@@ -314,6 +332,66 @@ const styles = StyleSheet.create({
   },
   resultsContainer: {
     gap: spacing.md,
+  },
+  overviewCard: {
+    gap: spacing.sm,
+  },
+  overviewTitle: {
+    ...typography.h3,
+  },
+  overviewRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  overviewStat: {
+    flex: 1,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    padding: spacing.md,
+    alignItems: 'center',
+    gap: 2,
+  },
+  overviewStatMatched: {
+    backgroundColor: colors.semantic.successBg,
+    borderColor: colors.semantic.successBorder,
+  },
+  overviewStatMissing: {
+    backgroundColor: colors.semantic.warningBg,
+    borderColor: colors.semantic.warningBorder,
+  },
+  overviewValueMatched: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: colors.semantic.successText,
+  },
+  overviewValueMissing: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: colors.semantic.warningText,
+  },
+  overviewLabelMatched: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.semantic.successText,
+    textAlign: 'center',
+  },
+  overviewLabelMissing: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.semantic.warningText,
+    textAlign: 'center',
+  },
+  strengthsCard: {
+    borderLeftWidth: 4,
+    borderLeftColor: '#10B981',
+  },
+  gapsCard: {
+    borderLeftWidth: 4,
+    borderLeftColor: '#F59E0B',
+  },
+  actionsCard: {
+    borderLeftWidth: 4,
+    borderLeftColor: colors.brand.primary,
   },
   sectionCard: {
     gap: spacing.sm,

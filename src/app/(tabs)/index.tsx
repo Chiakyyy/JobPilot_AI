@@ -7,16 +7,15 @@ import {
   AppCard,
   EmptyState,
   ErrorRetryCard,
-  PrimaryButton,
   ScreenContainer,
-  SecondaryButton,
   SkeletonCard,
   StatusBadge,
   StatusBadgeVariant,
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useUserCv } from '@/hooks/useCv';
 import { useDashboardStats } from '@/hooks/useDashboardStats';
-import { colors, radii, spacing, typography } from '@/theme/tokens';
+import { colors, radii, shadows, spacing, typography } from '@/theme/tokens';
 import { ApplicationStatus } from '@/types/database';
 
 const STATUS_BADGE_MAP: Record<ApplicationStatus, StatusBadgeVariant> = {
@@ -27,50 +26,79 @@ const STATUS_BADGE_MAP: Record<ApplicationStatus, StatusBadgeVariant> = {
   Rejected: 'rejected',
 };
 
-const KPI_CONFIG: {
+const PIPELINE_CONFIG: {
   status: ApplicationStatus;
   label: string;
-  color: string;
-  bg: string;
-  border: string;
+  dotColor: string;
+  barColor: string;
 }[] = [
   {
     status: 'Applied',
     label: 'Postulé',
-    color: colors.semantic.infoText,
-    bg: colors.semantic.infoBg,
-    border: colors.semantic.infoBorder,
+    dotColor: colors.semantic.infoText,
+    barColor: '#3B82F6',
   },
   {
     status: 'Interview',
     label: 'Entretien',
-    color: colors.semantic.purpleText,
-    bg: colors.semantic.purpleBg,
-    border: colors.semantic.purpleBorder,
+    dotColor: colors.semantic.purpleText,
+    barColor: '#8B5CF6',
   },
   {
     status: 'Offer',
     label: 'Offre',
-    color: colors.semantic.successText,
-    bg: colors.semantic.successBg,
-    border: colors.semantic.successBorder,
+    dotColor: colors.semantic.successText,
+    barColor: '#10B981',
   },
   {
     status: 'Rejected',
     label: 'Refusée',
-    color: colors.semantic.errorText,
-    bg: colors.semantic.errorBg,
-    border: colors.semantic.errorBorder,
+    dotColor: colors.semantic.errorText,
+    barColor: '#EF4444',
   },
 ];
 
-// Presents the candidate overview dashboard with application metrics, recruiter view alerts, and quick actions.
+// Formats the candidate display name and falls back cleanly when blank or purely numeric.
+function formatCandidateName(displayName?: string | null, email?: string | null): string {
+  const raw = (displayName || '').trim();
+  if (raw && !/^\d+$/.test(raw)) {
+    return raw;
+  }
+  const emailPrefix = (email || '').split('@')[0]?.trim() || '';
+  if (emailPrefix && !/^\d+$/.test(emailPrefix)) {
+    return emailPrefix;
+  }
+  return 'Candidat';
+}
+
+// Extracts two-letter company initials for monogram avatars.
+function getCompanyInitials(company?: string | null): string {
+  const cleaned = (company || 'E').trim();
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+// Presents the executive career command center dashboard with hero metrics, pipeline bar, and recent applications.
 export default function HomeScreen() {
   const router = useRouter();
   const { user, profile } = useAuth();
+  const { data: userCv } = useUserCv();
   const { data: stats, isLoading, isError, error, refetch, isRefetching } = useDashboardStats();
 
-  const candidateName = profile?.display_name || user?.email?.split('@')[0] || 'Candidat';
+  const candidateName = formatCandidateName(profile?.display_name, user?.email);
+  const totalCount = stats?.total || 0;
+  const interviewCount = stats?.byStatus.Interview || 0;
+  const viewedCount = (stats?.recentApplications || []).filter((a) =>
+    Boolean(a.viewed_by_recruiter_at)
+  ).length;
+
+  const pipelineTotal = PIPELINE_CONFIG.reduce(
+    (sum, item) => sum + (stats?.byStatus[item.status] || 0),
+    0
+  );
 
   return (
     <ScreenContainer
@@ -81,39 +109,84 @@ export default function HomeScreen() {
       }}
       contentContainerStyle={styles.content}
     >
-      <AppCard style={styles.welcomeCard}>
-        <View style={styles.welcomeHeader}>
-          <View style={styles.welcomeTextCol}>
-            <Text style={styles.greeting}>Bonjour, {candidateName}</Text>
-            <Text style={styles.tagline}>
-              Suivez vos opportunités et pilotez l’avancement de vos candidatures.
+      <View style={styles.heroCard}>
+        <View style={styles.heroTopRow}>
+          <View style={styles.heroGreetingCol}>
+            <Text style={styles.heroEyebrow}>Tableau de bord</Text>
+            <Text style={styles.heroGreeting} numberOfLines={1}>
+              Bonjour, {candidateName}
             </Text>
           </View>
-          <View style={styles.welcomeIcon}>
-            <Ionicons name="sparkles" size={22} color={colors.brand.primary} />
+
+          <Pressable
+            onPress={() => router.push('/cv')}
+            style={({ pressed }) => [
+              styles.cvPill,
+              userCv ? styles.cvPillActive : styles.cvPillMissing,
+              pressed && styles.pressedItem,
+            ]}
+          >
+            <Text
+              style={[
+                styles.cvPillText,
+                userCv ? styles.cvPillTextActive : styles.cvPillTextMissing,
+              ]}
+            >
+              {userCv ? 'CV actif ✓' : 'Ajouter un CV →'}
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.heroMetricsBar}>
+          <View style={styles.heroMetricItem}>
+            <Text style={styles.heroMetricValue}>{totalCount}</Text>
+            <Text style={styles.heroMetricLabel}>Total</Text>
+          </View>
+          <View style={styles.heroMetricDivider} />
+          <View style={styles.heroMetricItem}>
+            <Text style={styles.heroMetricValue}>{interviewCount}</Text>
+            <Text style={styles.heroMetricLabel}>En entretien</Text>
+          </View>
+          <View style={styles.heroMetricDivider} />
+          <View style={styles.heroMetricItem}>
+            <Text style={styles.heroMetricValue}>{viewedCount}</Text>
+            <Text style={styles.heroMetricLabel}>Vues recruteur</Text>
           </View>
         </View>
+      </View>
 
-        <View style={styles.actionRow}>
-          <Link href="/offers/new" asChild>
-            <PrimaryButton
-              title="+ Ajouter une offre"
-              onPress={() => {}}
-              style={styles.actionBtn}
-            />
-          </Link>
-          <Link href="/(tabs)/offers" asChild>
-            <SecondaryButton
-              title="Voir les offres"
-              onPress={() => {}}
-              style={styles.actionBtn}
-            />
-          </Link>
-        </View>
-      </AppCard>
+      <View style={styles.quickActionsRow}>
+        <Link href="/offers/new" asChild>
+          <Pressable style={({ pressed }) => [styles.quickTileWrapper, pressed && styles.pressedItem]}>
+            <AppCard style={styles.quickTile}>
+              <View style={[styles.quickIconBox, styles.quickIconIndigo]}>
+                <Ionicons name="add-circle" size={22} color={colors.brand.primary} />
+              </View>
+              <Text style={styles.quickTileTitle}>Nouvelle offre</Text>
+              <Text style={styles.quickTileSub} numberOfLines={1}>
+                Ajouter une offre
+              </Text>
+            </AppCard>
+          </Pressable>
+        </Link>
+
+        <Link href="/(tabs)/offers" asChild>
+          <Pressable style={({ pressed }) => [styles.quickTileWrapper, pressed && styles.pressedItem]}>
+            <AppCard style={styles.quickTile}>
+              <View style={[styles.quickIconBox, styles.quickIconEmerald]}>
+                <Ionicons name="compass" size={22} color={colors.semantic.successText} />
+              </View>
+              <Text style={styles.quickTileTitle}>Explorer les offres</Text>
+              <Text style={styles.quickTileSub} numberOfLines={1}>
+                Analyser & postuler
+              </Text>
+            </AppCard>
+          </Pressable>
+        </Link>
+      </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Aperçu des candidatures</Text>
+        <Text style={styles.sectionTitle}>Avancement du pipeline</Text>
 
         {isLoading ? (
           <SkeletonCard />
@@ -129,37 +202,58 @@ export default function HomeScreen() {
             }}
           />
         ) : (
-          <View style={styles.statsGrid}>
-            <View style={styles.statCardHighlight}>
-              <Text style={styles.statHighlightValue}>{stats?.total || 0}</Text>
-              <Text style={styles.statHighlightLabel}>Total candidatures</Text>
+          <AppCard style={styles.pipelineCard}>
+            <View style={styles.progressTrack}>
+              {pipelineTotal === 0 ? (
+                <View style={styles.progressEmpty} />
+              ) : (
+                PIPELINE_CONFIG.map((item) => {
+                  const count = stats?.byStatus[item.status] || 0;
+                  if (count === 0) {
+                    return null;
+                  }
+                  return (
+                    <View
+                      key={item.status}
+                      style={[
+                        styles.progressSegment,
+                        { flex: count, backgroundColor: item.barColor },
+                      ]}
+                    />
+                  );
+                })
+              )}
             </View>
 
-            <View style={styles.statRow}>
-              {KPI_CONFIG.map((item) => {
+            <View style={styles.pipelineGrid}>
+              {PIPELINE_CONFIG.map((item) => {
                 const count = stats?.byStatus[item.status] || 0;
                 return (
-                  <View
+                  <Pressable
                     key={item.status}
-                    style={[
-                      styles.statBadgeCard,
-                      { backgroundColor: item.bg, borderColor: item.border },
+                    onPress={() => router.push('/(tabs)/applications')}
+                    style={({ pressed }) => [
+                      styles.pipelineTile,
+                      pressed && styles.pressedItem,
                     ]}
                   >
-                    <Text style={[styles.statBadgeValue, { color: item.color }]}>
-                      {count}
-                    </Text>
-                    <Text
-                      style={[styles.statBadgeLabel, { color: item.color }]}
-                      numberOfLines={1}
-                    >
-                      {item.label}
-                    </Text>
-                  </View>
+                    <View style={styles.pipelineTileTop}>
+                      <View style={[styles.statusDot, { backgroundColor: item.dotColor }]} />
+                      <Text style={styles.pipelineTileLabel} numberOfLines={1}>
+                        {item.label}
+                      </Text>
+                      <Ionicons
+                        name="chevron-forward"
+                        size={14}
+                        color={colors.neutral.textMuted}
+                      />
+                    </View>
+                    <Text style={styles.pipelineTileCount}>{count}</Text>
+                  </Pressable>
                 );
               })}
             </View>
-          </View>
+          </AppCard>
         )}
       </View>
 
@@ -191,29 +285,35 @@ export default function HomeScreen() {
                 month: 'short',
               });
               const isViewed = Boolean(app.viewed_by_recruiter_at);
+              const initials = getCompanyInitials(app.offer?.company);
 
               return (
                 <Pressable
                   key={app.id}
                   onPress={() => router.push(`/applications/${app.id}` as never)}
-                  style={({ pressed }) => [pressed && styles.pressedCard]}
+                  style={({ pressed }) => [pressed && styles.pressedItem]}
                 >
                   <AppCard style={styles.recentCard}>
-                    <View style={styles.recentCardTop}>
-                      <View style={styles.recentCardLeft}>
+                    <View style={styles.recentRow}>
+                      <View style={styles.monogramAvatar}>
+                        <Text style={styles.monogramText}>{initials}</Text>
+                      </View>
+
+                      <View style={styles.recentBody}>
+                        <View style={styles.recentTopLine}>
+                          <Text style={styles.recentTitle} numberOfLines={1}>
+                            {app.offer?.title || 'Poste'}
+                          </Text>
+                          <Text style={styles.recentDate}>{formattedDate}</Text>
+                        </View>
                         <Text style={styles.recentCompany} numberOfLines={1}>
                           {app.offer?.company || 'Entreprise'}
                         </Text>
-                        <Text style={styles.recentTitle} numberOfLines={1}>
-                          {app.offer?.title || 'Poste'}
-                        </Text>
+                        <View style={styles.recentBadges}>
+                          <StatusBadge variant={badgeVariant} />
+                          {isViewed ? <StatusBadge variant="viewed" /> : null}
+                        </View>
                       </View>
-                      <Text style={styles.recentDate}>{formattedDate}</Text>
-                    </View>
-
-                    <View style={styles.recentCardBadges}>
-                      <StatusBadge variant={badgeVariant} />
-                      {isViewed ? <StatusBadge variant="viewed" /> : null}
                     </View>
                   </AppCard>
                 </Pressable>
@@ -228,41 +328,122 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   content: {
-    gap: spacing.xl,
-  },
-  welcomeCard: {
     gap: spacing.lg,
   },
-  welcomeHeader: {
+  heroCard: {
+    backgroundColor: '#1E1B4B',
+    borderRadius: radii.xl,
+    padding: spacing.lg,
+    gap: spacing.lg,
+    ...shadows.md,
+  },
+  heroTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-  },
-  welcomeTextCol: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  welcomeIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.md,
-    backgroundColor: colors.brand.primaryLight,
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.sm,
   },
-  greeting: {
-    ...typography.h1,
+  heroGreetingCol: {
+    flex: 1,
+    gap: 2,
   },
-  tagline: {
-    ...typography.caption,
+  heroEyebrow: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#A5B4FC',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
-  actionRow: {
+  heroGreeting: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  cvPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  cvPillActive: {
+    backgroundColor: 'rgba(16, 185, 129, 0.16)',
+    borderColor: 'rgba(52, 211, 153, 0.45)',
+  },
+  cvPillMissing: {
+    backgroundColor: 'rgba(245, 158, 11, 0.18)',
+    borderColor: 'rgba(251, 191, 36, 0.5)',
+  },
+  cvPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  cvPillTextActive: {
+    color: '#6EE7B7',
+  },
+  cvPillTextMissing: {
+    color: '#FCD34D',
+  },
+  heroMetricsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: radii.lg,
+    paddingVertical: spacing.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  heroMetricItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  heroMetricValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+  },
+  heroMetricLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#C7D2FE',
+  },
+  heroMetricDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  quickActionsRow: {
     flexDirection: 'row',
     gap: spacing.sm,
   },
-  actionBtn: {
+  quickTileWrapper: {
     flex: 1,
+  },
+  quickTile: {
+    gap: spacing.xs,
+  },
+  quickIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+  },
+  quickIconIndigo: {
+    backgroundColor: colors.brand.primaryLight,
+  },
+  quickIconEmerald: {
+    backgroundColor: colors.semantic.successBg,
+  },
+  quickTileTitle: {
+    ...typography.h3,
+    fontSize: 15,
+  },
+  quickTileSub: {
+    ...typography.caption,
+    fontSize: 12,
   },
   section: {
     gap: spacing.md,
@@ -280,82 +461,114 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.brand.primary,
   },
-  statsGrid: {
-    gap: spacing.sm,
+  pipelineCard: {
+    gap: spacing.md,
   },
-  statCardHighlight: {
-    backgroundColor: colors.brand.primary,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
+  progressTrack: {
+    height: 10,
+    borderRadius: radii.full,
+    backgroundColor: colors.neutral.surfaceMuted,
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  statHighlightValue: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: colors.neutral.textInverse,
-  },
-  statHighlightLabel: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.brand.primaryLight,
-  },
-  statRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  statBadgeCard: {
-    flex: 1,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xs,
-    alignItems: 'center',
+    overflow: 'hidden',
     gap: 2,
   },
-  statBadgeValue: {
-    fontSize: 20,
-    fontWeight: '800',
+  progressEmpty: {
+    flex: 1,
+    backgroundColor: colors.neutral.surfaceMuted,
   },
-  statBadgeLabel: {
-    fontSize: 11,
+  progressSegment: {
+    height: '100%',
+  },
+  pipelineGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  pipelineTile: {
+    width: '48.5%',
+    backgroundColor: colors.neutral.surfaceMuted,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  pipelineTileTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radii.full,
+  },
+  pipelineTileLabel: {
+    flex: 1,
+    fontSize: 13,
     fontWeight: '600',
+    color: colors.neutral.textSecondary,
+  },
+  pipelineTileCount: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.neutral.textPrimary,
+    fontVariant: ['tabular-nums'],
   },
   recentList: {
     gap: spacing.sm,
   },
-  pressedCard: {
+  pressedItem: {
     opacity: 0.9,
   },
   recentCard: {
-    gap: spacing.sm,
+    padding: spacing.md,
   },
-  recentCardTop: {
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
+  monogramAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: radii.md,
+    backgroundColor: colors.brand.primaryLight,
+    borderWidth: 1,
+    borderColor: colors.brand.primaryBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monogramText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.brand.primary,
+  },
+  recentBody: {
+    flex: 1,
+    gap: 3,
+  },
+  recentTopLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: spacing.sm,
   },
-  recentCardLeft: {
+  recentTitle: {
+    ...typography.bodyMedium,
     flex: 1,
-    gap: 2,
+  },
+  recentDate: {
+    ...typography.caption,
+    fontSize: 12,
   },
   recentCompany: {
     ...typography.caption,
     fontWeight: '600',
     color: colors.brand.primary,
   },
-  recentTitle: {
-    ...typography.bodyMedium,
-  },
-  recentDate: {
-    ...typography.caption,
-    fontSize: 12,
-  },
-  recentCardBadges: {
+  recentBadges: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
+    marginTop: spacing.xs,
   },
 });

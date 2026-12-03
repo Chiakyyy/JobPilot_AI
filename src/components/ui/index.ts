@@ -9,3 +9,6 @@ export { FormInput } from './FormInput';
 export { EmptyState } from './EmptyState';
 export { ErrorRetryCard } from './ErrorRetryCard';
 export { SkeletonLoader, SkeletonCard } from './SkeletonLoader';
+export { SelectDropdown } from './SelectDropdown';
+export { LocationAutocomplete } from './LocationAutocomplete';
+export { SkillTagAutocomplete } from './SkillTagAutocomplete';
