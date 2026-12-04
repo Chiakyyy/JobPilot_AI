@@ -80,7 +80,7 @@ Configure Cloudflare Workers AI credentials and the quota feature flag in Supaba
 npx supabase secrets set \
   CLOUDFLARE_ACCOUNT_ID="your-cloudflare-account-id" \
   CLOUDFLARE_API_TOKEN="your-cloudflare-api-token" \
-  CLOUDFLARE_AI_MODEL="@cf/meta/llama-3.1-8b-instruct" \
+  CLOUDFLARE_AI_MODEL="@cf/meta/llama-3.3-70b-instruct-fp8-fast" \
   ENABLE_AI_QUOTA="false"
 ```
 
